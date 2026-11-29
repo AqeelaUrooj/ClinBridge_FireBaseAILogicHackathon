@@ -44,11 +44,11 @@ async function plainLive(): Promise<DowntimeDB> {
   dbs.push(db); // not registered -> plain, like an older build
   const admin = await firstTimeSetup(db, clock, { name: 'Ana Admin', initials: 'AA', pin: '8642', deviceLabel: 'L1', unit: '4 West' });
   const dev = (await db.device.toArray())[0]!.id;
-  await addStaff(db, clock, { userId: admin.id, deviceId: dev }, { name: 'Nina Nurse', initials: 'NN', role: 'RN', pin: '1357' });
+  const nurse = await addStaff(db, clock, { userId: admin.id, deviceId: dev }, { name: 'Nina Nurse', initials: 'NN', role: 'RN', pin: '1357' });
   await db.patient.add({ id: 'pt-s1', mrn: 'SYN-001', family_name: 'Synthetic', given_name: 'Test', sex: 'female', birth_date: '1970-01-01' } as never);
   await db.encounter.add({ id: 'enc-s1', patient_id: 'pt-s1', unit: '4 West', bed: '1', admit_time: clock.nowIso(), status: 'in-progress' } as never);
   const vitals = { temp_c: 37, heart_rate: 72, resp_rate: 14, bp_systolic: 120, bp_diastolic: 80, spo2: 98, o2_device: null, o2_flow_lpm: null, pain_0_10: 0, glucose_mgdl: null, consciousness: 'Alert', weight_kg: null, raw_text: null };
-  for (let i = 0; i < 5; i++) await createEntry(db, clock, { userId: admin.id, deviceId: dev }, { patientId: 'pt-s1', type: 'vital_sign', careTime: clock.nowIso(), values: { ...vitals, heart_rate: 70 + i } } as never);
+  for (let i = 0; i < 5; i++) await createEntry(db, clock, { userId: nurse.id, deviceId: dev }, { patientId: 'pt-s1', type: 'vital_sign', careTime: clock.nowIso(), values: { ...vitals, heart_rate: 70 + i } } as never);
   setVaultMode(db.name, { mode: 'pending' });
   expect(await detectVault(db)).toBe('plain-data');
   return db;

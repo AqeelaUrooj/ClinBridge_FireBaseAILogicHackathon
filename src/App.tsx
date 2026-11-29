@@ -33,6 +33,7 @@ import { AuditPage } from './features/admin/AuditPage';
 import { ExportPage } from './features/recovery/RecoveryPages';
 import { RecoveryItemPage, RecoveryLayout, RecoveryNothingOpen } from './features/recovery/RecoveryWorklist';
 import { NotBuilt, AddPage, AlertsPage, MorePage } from './features/misc/Pages';
+import { PendingDraftsPage } from './features/drafts/PendingDraftsPage';
 import { AiCheckPage } from './features/ai/AiPages';
 import { PracticeComparePage } from './features/ai/ComparePage';
 import { PrintFormPage, SpoolerPage } from './features/print/PrintPages';
@@ -97,6 +98,7 @@ export function App() {
           <Route path="/add" element={<AddPage />} />
           <Route path="/handover" element={<WardHandoverPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
+          <Route path="/drafts" element={<PendingDraftsPage />} />
           <Route path="/more" element={<MorePage />} />
           <Route path="/labs" element={<WardLabsPage />} />
           <Route path="/tools/meds" element={<WardMedSchedulePage />} />

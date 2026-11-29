@@ -171,7 +171,17 @@ export async function createEntry<T extends EntryType>(
 
 /** Admission staff never write, confirm, fix or cross out nursing records (also when a route guard is bypassed). */
 export async function refuseAdmissionStaff(db: DowntimeDB, actor: Actor): Promise<void> {
-  if ((await db.practitioner.get(actor.userId))?.role === 'admission') throw new EntryWriteError('Admission staff do not write nursing records.');
+  const role = (await db.practitioner.get(actor.userId))?.role;
+  if (role === 'admission') throw new EntryWriteError('Admission staff do not write nursing records.');
+  // Admins oversee; they never write, confirm, fix or cross out nursing records (the screens say "Only nurses ...").
+  if (role === 'admin') throw new EntryWriteError('Only nurses can write or confirm nursing records. Admins can see drafts but not confirm them.');
+}
+
+/** Confirming a draft makes it part of the record: only an active RN or LPN on this laptop's staff list may do it. */
+async function requireNurse(db: DowntimeDB, actor: Actor): Promise<void> {
+  await refuseAdmissionStaff(db, actor);
+  const p = await db.practitioner.get(actor.userId);
+  if (!p || !p.active || !(p.role === 'RN' || p.role === 'LPN')) throw new EntryWriteError('Only nurses can confirm records.');
 }
 
 /** Mark an entry as entered in error. Values stay; the record is shown crossed out. */
@@ -240,12 +250,15 @@ export async function versionChain(db: DowntimeDB, id: string): Promise<EntryWit
  * Confirm a draft (e.g. typed from a photo, or proposed by AI): the nurse's checked values become the record.
  * The draft's ai_proposal and raw input stay on the entry; the audit row keeps what was proposed vs confirmed.
  * Only drafts can be confirmed; confirmed records change only through a correction.
+ * Only nurses confirm (admins and admission staff are refused here, not only on screen). Any nurse may check a draft
+ * another nurse made (for example after a shift change): performer_id stays the author, confirmed_by and confirmed_at
+ * record the checking nurse, and the entry_confirmed change-log row is written under the checker's name.
  */
 export async function confirmDraft<T extends EntryType>(
   db: DowntimeDB, clock: Clock, actor: Actor, entryId: string, type: T, values: Omit<ChildByType[T], 'id' | 'entry_id'>, careTime?: string,
 ): Promise<Entry> {
+  await requireNurse(db, actor);
   if (type === 'med_admin') await checkHighAlert(db, actor, values as Omit<MedAdmin, 'id' | 'entry_id'>);
-  await refuseAdmissionStaff(db, actor);
   return guardStorage(() => serial(async () => {
     const entry = await db.entry.get(entryId);
     if (!entry) throw new EntryWriteError('Record not found.');

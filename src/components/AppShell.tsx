@@ -146,10 +146,11 @@ export function Sidebar({ open = false }: { open?: boolean } = {}) {
                 <NavItem to="/admin" icon="monitor_heart" label="Readiness & Storage" end />
                 <NavItem to="/admin/downtime" icon="power_settings_new" label="Downtime Management" />
                 <NavItem to="/recovery" icon="checklist" label="Recovery Gate & Worklist" />
+                <NavItem to="/drafts" icon="rate_review" label="Pending Drafts" badge={drafts} />
                 <NavItem to="/admin/audit" icon="verified_user" label="Audit Log" />
               </NavGroup>
               <NavGroup title="Operations">
-                <NavItem to="/alerts" icon="notifications_active" label="Alerts & Orders" badge={drafts} />
+                <NavItem to="/alerts" icon="notifications_active" label="Alerts & Orders" />
                 {dataset === 'practice' && <NavItem to="/admission" icon="assignment_ind" label="Admissions (oversight)" />}
                 <NavItem to="/more" icon="more_horiz" label="More" />
               </NavGroup>
@@ -160,7 +161,8 @@ export function Sidebar({ open = false }: { open?: boolean } = {}) {
                 <NavItem to="/ward" icon="grid_view" label="My Patients" count={patients} />
                 <NavItem to="/add" icon="add_box" label="Add Note / Form" />
                 <NavItem to="/handover" icon="assignment_return" label="Handover" />
-                <NavItem to="/alerts" icon="notifications_active" label="Alerts & Orders" badge={drafts} />
+                <NavItem to="/alerts" icon="notifications_active" label="Alerts & Orders" />
+                <NavItem to="/drafts" icon="rate_review" label="Pending Drafts" badge={drafts} />
               </NavGroup>
               <NavGroup title="Clinical tools">
                 <NavItem to={tool('meds', '/tools/meds')} icon="medication" label="Medication Schedule" />

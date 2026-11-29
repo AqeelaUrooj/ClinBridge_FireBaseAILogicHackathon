@@ -133,14 +133,17 @@ test('a stored draft opens on its values: pencil, proposal notes, both ticks, th
   await expect(page.getByRole('main')).toContainText('82');
 });
 
-test('a draft can be left as a draft, and stays in Alerts', async ({ page }) => {
+test('a draft can be left as a draft, and stays in Alerts and Pending drafts', async ({ page }) => {
   await signIn(page);
   await go(page, '/capture/e-048/confirm');
-  await page.getByRole('link', { name: 'Keep as a draft (stays in Alerts)' }).click();
+  await page.getByRole('link', { name: 'Keep as a draft (stays in Pending drafts)' }).click();
   await expect(page).toHaveURL(/\/entries\/e-048$/);
   await expect(page.getByText('Check this').first()).toBeVisible();
   await page.getByRole('complementary').getByRole('link', { name: /Alerts/ }).click();
   await expect(page.getByRole('link', { name: /Draft vital sign/ })).toBeVisible();
+  await page.getByRole('complementary').getByRole('link', { name: /Pending Drafts/ }).click();
+  await page.getByLabel('Only drafts I made').uncheck(); // Daniel made e-049; e-048 is Sara Whitfield's
+  await expect(page.getByTestId('draft-e-048')).toContainText('Sara Whitfield');
 });
 
 test('fluids, notes and medicines from paper ask for the same tick; a high-alert drug still needs the second nurse', async ({ page }) => {

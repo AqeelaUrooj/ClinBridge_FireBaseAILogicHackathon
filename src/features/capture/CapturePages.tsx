@@ -253,8 +253,16 @@ export function ConfirmDraftPage() {
   const { user } = useSession();
   const navigate = useNavigate();
   const ord = useOrders();
+  const author = useLiveQuery(() => db.practitioner.get(entry.performer_id), [db, entry.performer_id]);
   if (entry.status !== 'draft') return <EmptyState icon="task_alt" text="This record is not a draft." action={<ButtonLink variant="secondary" to={`/entries/${entry.id}`}>Open record</ButtonLink>} />;
-  if (!isNurse(user)) return <EmptyState icon="block" text="Only nurses can confirm records." />;
+  if (!isNurse(user)) return (
+    <EmptyState icon="block" text="Only nurses can confirm records."
+      action={<div className="flex flex-col items-center gap-space-sm">
+        <p className="font-body-md text-body-md">Draft {entry.id} was made by {author ? `${author.name} (${author.role})` : `unknown staff (${entry.performer_id})`} at {entry.entry_time.slice(11, 16)}. A nurse checks it against the source and confirms it.</p>
+        <div className="flex flex-wrap justify-center gap-space-sm"><ButtonLink to="/drafts"><Icon name="rate_review" />All pending drafts</ButtonLink><ButtonLink variant="secondary" to={user?.role === 'admin' ? '/admin/downtime' : '/'}>Back</ButtonLink></div>
+      </div>} />
+  );
+  const other = entry.performer_id !== user!.id;
   const done = async (values: never, careTime: string) => {
     await confirmDraft(db, clock, { userId: user!.id, deviceId }, entry.id, entry.type, keepDraftSource(entry.type, values, child) as never, careTime);
     navigate(`/entries/${entry.id}`, { replace: true });
@@ -266,6 +274,11 @@ export function ConfirmDraftPage() {
     <>
       <Breadcrumbs items={[{ label: 'My patients', to: '/ward' }, { label: fullName(patient), to: `/patients/${patient.id}` }, { label: 'Check draft' }]} />
       <h1 className="font-headline-lg text-headline-lg text-primary">Check and confirm</h1>
+      <p role="note" data-testid="draft-author" className="rounded-lg bg-surface-container-low border border-card-border p-space-sm font-body-md text-body-md text-on-surface-variant flex items-start gap-2">
+        <Icon name="person" className="shrink-0 text-primary" />
+        <span>Draft {entry.id}, made by <strong className="text-primary">{author ? `${author.name}, ${author.role}` : `unknown staff (${entry.performer_id})`}</strong>, saved {entry.entry_time.slice(11, 16)} on laptop {entry.device_id}.
+          {other && <> You are checking a colleague's draft: they stay its author, and you are recorded as the nurse who confirmed it.</>}</span>
+      </p>
       <div className={PANES}>
         <Pane label="Paper photo" icon="description" title={entry.raw_input_kind === 'photo' ? 'Paper form' : 'Source'} sub={entry.raw_input_kind === 'photo' ? 'Compare every value with the paper.' : 'This draft was typed, not read from paper.'}
           aside={<Badge tone="amber" icon="fact_check">Draft</Badge>}>
@@ -299,7 +312,7 @@ export function ConfirmDraftPage() {
         </Pane>
       </div>
       <EndBar patientName={fullName(patient)}>
-        <ButtonLink variant="secondary" to={`/entries/${entry.id}`}><Icon name="schedule" />Keep as a draft (stays in Alerts)</ButtonLink>
+        <ButtonLink variant="secondary" to={`/entries/${entry.id}`}><Icon name="schedule" />Keep as a draft (stays in Pending drafts)</ButtonLink>
       </EndBar>
     </>
   );

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useSession } from '../../state/app';
 import type { DowntimeEvent } from '../../db/schema';
-import { clearNetwork, declareDowntime, endDowntime, startPracticeOutageDrill } from '../../db/repos/admin';
+import { clearNetwork, declareDowntime, downtimeEndCheck, endDowntime, startPracticeOutageDrill, type EndBlocker, type EndNote } from '../../db/repos/admin';
 import { ACTIVE_CLINICAL_POLICY as POLICY } from '../../config/clinicalPolicy';
 import { PHASE_LABEL } from '../../lib/phase';
 import { dateTimeLabel, dayLabel, hm, sinceText } from '../../lib/time';
@@ -22,6 +22,7 @@ export function DowntimePage() {
     const [staff, events, entries, work, log, patients, handoffs] = await Promise.all([db.practitioner.toArray(), db.downtime_event.orderBy('declared_at').reverse().toArray(), db.entry.toArray(), db.worklist_item.toArray(), db.audit_log.toArray(), db.patient.count(), db.handoff.count()]);
     return { names: new Map(staff.map((p) => [p.id, p.name])), events, entries, work, log, patients, handoffs };
   }, [db]);
+  const check = useLiveQuery(() => downtimeEndCheck(db), [db]);
   const actor = { userId: user!.id, deviceId };
   const run = async (f: () => Promise<unknown>) => { setBusy(true); setError(null); try { await f(); return true; } catch (e) { setError(msg(e)); return false; } finally { setBusy(false); } };
   if (!data) return <p role="status">Loading…</p>;
@@ -50,7 +51,7 @@ export function DowntimePage() {
         actions={<>
           <Button variant="secondary" onClick={() => window.print()}><Icon name="print" />Print this page</Button>
           {phase === 'ready' && <Button variant="danger" disabled={busy} onClick={() => run(() => declareDowntime(db, clock, actor))}><Icon name="power_off" />Declare System down</Button>}
-          {phase === 'online' && <Button disabled={busy} onClick={() => run(() => endDowntime(db, clock, actor))}><Icon name="task_alt" />End downtime</Button>}
+          {phase === 'online' && <Button disabled={busy} aria-describedby="end-check" onClick={() => run(() => endDowntime(db, clock, actor))}><Icon name="task_alt" />End downtime</Button>}
         </>}>
         {phase !== 'down' && <Err e={error} />}
       </Head>
@@ -81,12 +82,13 @@ export function DowntimePage() {
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-space-md items-start">
         <Block title="Steps back to the hospital system" icon="checklist" text="ClinBridge does not send anything. The hospital EHR team loads the file.">
           <ol className="flex flex-col gap-2">
-            <Stage n={1} title="Check every draft" text="Nurses check each one against the paper." badge={drafts ? <Badge tone="amber">{drafts} waiting</Badge> : <Badge tone="green">None waiting</Badge>} to="/alerts" link="Drafts" />
+            <Stage n={1} title="Check every draft" text={drafts ? 'Only a nurse can check and confirm a draft. See who made each one and ask that nurse, or another nurse on shift. A draft is not in the record or the FHIR file until it is confirmed.' : 'Nurses check each one against the paper.'} badge={drafts ? <Badge tone="amber">{drafts} waiting</Badge> : <Badge tone="green">None waiting</Badge>} to="/drafts" link="View pending drafts" />
             <Stage n={2} title="Network clearance" text="Checklist and the admin's PIN. Opens Back online." badge={event?.network_cleared_at ? <Badge tone="green">Cleared {hm(event.network_cleared_at)}</Badge> : <Badge tone="neutral">{event ? 'Waiting' : 'No downtime open'}</Badge>} />
             <Stage n={3} title="Recovery worklist" text="A person checks each record against the paper." badge={<Badge tone={work.length && signed === work.length ? 'green' : 'neutral'}>{signed} of {work.length} signed off</Badge>} to="/recovery" link="Worklist" />
             <Stage n={4} title="FHIR file for the EHR team" text="One file with the confirmed records. It is not encrypted." badge={<Badge tone={exports.length ? 'green' : 'neutral'}>{exports.length ? `${exports.length} made` : 'Not made'}</Badge>} to="/export" link="Export" />
-            <Stage n={5} title="End the downtime" text="Only when every worklist item is signed off." badge={<Badge>{event ? 'Open' : 'No downtime open'}</Badge>} />
+            <Stage n={5} title="End the downtime" text="Only when the network is cleared and every worklist item is signed off." badge={<Badge tone={event && check && !check.blockers.length ? 'green' : 'neutral'}>{!event ? 'No downtime open' : check && !check.blockers.length ? 'Ready to end' : 'Open'}</Badge>} />
           </ol>
+          {event && check && <EndCheck blockers={check.blockers} notes={check.notes} />}
         </Block>
         <div className="flex flex-col gap-space-md print:hidden">
           <Block title="On this laptop" icon="laptop_windows" text="These work with no network.">
@@ -123,6 +125,43 @@ export function DowntimePage() {
           </ul>
         )}
       </section>
+    </div>
+  );
+}
+
+const BLOCKER_LINK: Partial<Record<EndBlocker['kind'], [string, string]>> = { worklist_open: ['/recovery', 'Recovery Gate & Worklist'] };
+const NOTE_LINK: Record<EndNote['kind'], [string, string]> = { drafts: ['/drafts', 'View pending drafts'], not_in_worklist: ['/recovery', 'Recovery Gate & Worklist'], no_export: ['/export', 'Export'], identity_pending: ['/admission', 'Admissions'] };
+
+/** The same check endDowntime runs (downtimeEndCheck), shown before anyone presses the button. Notes never block. */
+function EndCheck({ blockers, notes }: { blockers: EndBlocker[]; notes: EndNote[] }) {
+  return (
+    <div id="end-check" aria-label="Before ending the downtime" role="region" className="mt-space-sm flex flex-col gap-space-sm">
+      {blockers.length ? (
+        <div className="rounded-lg bg-downtime-amber-bg border border-downtime-amber-border p-space-sm flex flex-col gap-2">
+          <p className="font-body-md text-body-md font-semibold text-[#5c400c] flex items-center gap-2"><Icon name="block" />End downtime is not possible yet:</p>
+          <ul className="flex flex-col gap-2">
+            {blockers.map((b) => (
+              <li key={b.kind} className="flex flex-wrap items-center justify-between gap-2 font-body-md text-body-md text-[#5c400c]">
+                <span>{b.text}</span>
+                {BLOCKER_LINK[b.kind] && <ButtonLink variant="secondary" className="print:hidden" to={BLOCKER_LINK[b.kind]![0]}>{BLOCKER_LINK[b.kind]![1]}</ButtonLink>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : <p className="rounded-lg bg-tertiary-fixed text-on-tertiary-fixed-variant p-space-sm font-body-md text-body-md flex items-center gap-2"><Icon name="task_alt" />Every condition to end the downtime is met.</p>}
+      {notes.length > 0 && (
+        <div className="rounded-lg bg-surface-container-low p-space-sm flex flex-col gap-2">
+          <p className="font-body-md text-body-md font-semibold text-primary">Also check (these do not stop the downtime from ending):</p>
+          <ul className="flex flex-col gap-2">
+            {notes.map((n) => (
+              <li key={n.kind} className="flex flex-wrap items-center justify-between gap-2 font-body-md text-body-md text-on-surface-variant">
+                <span>{n.text}</span>
+                <ButtonLink variant="secondary" className="print:hidden" to={NOTE_LINK[n.kind][0]}>{NOTE_LINK[n.kind][1]}</ButtonLink>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
