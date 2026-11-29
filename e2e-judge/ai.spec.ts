@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { asInstalledApp, go, openPatient, signIn, signOut, watch } from './site';
+import { asInstalledApp, go, openPatient, signIn, signOut, watch, RELEASE } from './site';
 
 /**
  * AI rules in the judge build. This server has the same build with FAKE Firebase values (playwright.judge.config.ts).
@@ -9,7 +9,7 @@ import { asInstalledApp, go, openPatient, signIn, signOut, watch } from './site'
  */
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(({ context }) => asInstalledApp(context));
-const WITH_FAKE_AI = 'http://localhost:4286';
+const WITH_FAKE_AI = RELEASE ? 'http://localhost:4288' : 'http://localhost:4286';
 const ANSWER = '{"bp_systolic":134,"bp_diastolic":80,"heart_rate":74,"resp_rate":16,"temp_c":36.8,"spo2":97,"consciousness":"Alert"}';
 
 async function standIns(page: Page) {

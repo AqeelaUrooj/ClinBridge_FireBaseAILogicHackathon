@@ -1,4 +1,5 @@
 /// <reference types="vitest" />
+import { execSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
@@ -38,10 +39,24 @@ function hostingHeaders(): Record<string, string> {
   return Object.fromEntries((hosting.headers.find((h) => h.source === '**')?.headers ?? []).map((h) => [h.key, h.value]));
 }
 
+/**
+ * What the app shows as its release (sign-in footer, Admin -> Settings, the update notice): package version, short
+ * commit and build date. A build from a tree with uncommitted changes to tracked files is marked "+changes".
+ */
+function release(): { version: string; commit: string; built: string } {
+  const git = (cmd: string) => { try { return execSync(`git ${cmd}`, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
+  const commit = git('rev-parse --short=7 HEAD') || (process.env.GITHUB_SHA ?? '').slice(0, 7) || 'unknown';
+  const changed = git('status --porcelain --untracked-files=no') !== '';
+  return { version: json<{ version: string }>('package.json').version, commit: changed ? `${commit}+changes` : commit, built: new Date().toISOString().slice(0, 10) };
+}
+
 export default defineConfig(({ mode }) => {
-  // The public website for judges: Practice only (src/config/publicDemo.ts). Its own folder, so it is never mixed up.
+  // Public website builds (src/config/publicDemo.ts), each in its own folder so they are never mixed up:
+  // `release` = the unified ClinBridge (Practice + Real records prototype setup); `judge` = the Practice-only fallback.
   const judge = mode === 'judge';
+  const hosted = judge || mode === 'release';
   return {
+    define: { __APP_RELEASE__: JSON.stringify(release()), ...(hosted ? { 'import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG': '""' } : {}) },
     plugins: [
       react(),
       VitePWA({
@@ -57,9 +72,10 @@ export default defineConfig(({ mode }) => {
           navigateFallbackDenylist: [/^\/__\//, /\/[^/]+\.[a-z0-9]+$/i], // Firebase's own pages, and files
         },
         manifest: {
-          name: judge ? 'ClinBridge Practice' : 'ClinBridge',
+          // One product in every build: Practice is a mode inside the app, not a second app (docs/PRACTICE_PARITY.md).
+          name: 'ClinBridge',
           short_name: 'ClinBridge',
-          description: judge ? 'Offline nursing downtime documentation demonstration with fictional patients' : 'Offline nursing documentation during hospital EHR downtime',
+          description: judge ? 'Offline nursing documentation prototype. This edition has fictional Practice patients only.' : 'Offline nursing documentation prototype for hospital EHR downtime, with a Practice mode of fictional patients',
           lang: 'en',
           theme_color: '#1c2536',
           background_color: '#f8f9fb',
@@ -76,12 +92,12 @@ export default defineConfig(({ mode }) => {
           ],
         },
       }),
-      ...(judge ? [thirdPartyLicenses()] : []),
+      ...(hosted ? [thirdPartyLicenses()] : []),
     ],
-    // The public build never takes a developer's .env.local: only hosting/.env.local, if the owner makes one for the
-    // approved demo project (hosting/.env.example). Without it the public demo has no cloud AI. The App Check debug
-    // switch is always empty there.
-    ...(judge ? { envDir: 'hosting', build: { outDir: 'dist-judge' }, preview: { headers: hostingHeaders() }, define: { 'import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG': '""' } } : {}),
+    // A public build never takes a developer's .env.local: only hosting/.env.local, if the owner makes one for the
+    // approved demo project (hosting/.env.example). Without it the public website has no cloud AI. The App Check debug
+    // switch is always empty there (define above).
+    ...(hosted ? { envDir: 'hosting', build: { outDir: judge ? 'dist-judge' : 'dist-release' }, preview: { headers: hostingHeaders() } } : {}),
     test: {
       globals: true,
       environment: 'jsdom',

@@ -15,4 +15,15 @@ describe('cloud guard', () => {
     expect(cloudDecision({ dataset: 'live', phase: 'ready', purpose: 'compare' }).allowed).toBe(false);
     expect(cloudDecision({ dataset: 'practice', phase: 'ready', purpose: 'compare' }).allowed).toBe(true);
   });
+  it('a public website build never sends Real records to the cloud, also after the network is cleared', () => {
+    const publicSite = { practiceOnly: true };
+    for (const purpose of ['second_look', 'worklist', 'compare'] as const)
+      for (const phase of ['ready', 'online'] as const) {
+        const d = cloudDecision({ dataset: 'live', phase, purpose }, publicSite);
+        expect(d).toEqual({ allowed: false, reason: 'Cloud AI is off for Real records in this public prototype. Use Practice for AI demonstrations.' });
+      }
+    expect(cloudDecision({ dataset: 'practice', phase: 'online', purpose: 'second_look' }, publicSite).allowed).toBe(true);
+    expect(cloudDecision({ dataset: 'practice', phase: 'down', purpose: 'compare' }, publicSite).allowed).toBe(false); // System down still first
+    expect(() => assertCloudAllowed({ dataset: 'live', phase: 'online', purpose: 'second_look' })).not.toThrow(); // a local build keeps the original rule
+  });
 });

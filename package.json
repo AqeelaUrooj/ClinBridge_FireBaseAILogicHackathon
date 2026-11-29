@@ -10,6 +10,9 @@
     "preview": "vite preview --port 4173",
     "build:judge": "tsc -b && vite build --mode judge",
     "check:judge": "node scripts/check-judge-build.mjs",
+    "build:release": "tsc -b && vite build --mode release",
+    "check:release": "node scripts/check-judge-build.mjs dist-release --release",
+    "preview:release": "vite preview --mode release --port 4177 --strictPort",
     "preview:judge": "vite preview --mode judge --port 4175 --strictPort",
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint .",
@@ -17,6 +20,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:judge": "playwright test --config playwright.judge.config.ts",
+    "test:release": "playwright test --config playwright.release.config.ts",
     "preview:e2e-ai": "vite build --mode e2e-ai --outDir dist-e2e-ai && vite preview --outDir dist-e2e-ai --port 4174"
   },
   "dependencies": {

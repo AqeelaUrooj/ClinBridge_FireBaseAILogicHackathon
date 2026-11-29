@@ -22,7 +22,7 @@ export function ProductAccess({ release = ANDROID_RELEASE }: { release?: Android
       <div className="lp-access">
         <article>
           <Icon name="install_desktop" /><h3>Desktop application</h3>
-          <p>Chrome or Edge installs ClinBridge Practice as an app in its own window. It opens without internet once it is saved. There is no .exe file. Firebase AI features are here, when cloud use is permitted.</p>
+          <p>Chrome or Edge installs ClinBridge as an app in its own window. It opens without internet once it is saved. There is no .exe file. Firebase AI features are here, when cloud use is permitted.</p>
           <dl>
             <div><dt>Made for</dt><dd>Chrome or Edge on a laptop</dd></div>
             <div><dt>Tested on</dt><dd>Windows 10, Chrome</dd></div>

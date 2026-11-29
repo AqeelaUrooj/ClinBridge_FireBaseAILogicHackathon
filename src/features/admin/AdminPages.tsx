@@ -12,6 +12,7 @@ import { openBackupFile, restoreEncryptedBackup } from '../../db/encryptedBackup
 import { JoinUnitForm } from './EnrollmentUi';
 import { Err, msg } from './adminUi';
 import { SetupFrame } from './SetupFrame';
+import { RealRecordsPrototypeNotice } from './RealRecordsPrototype';
 
 
 /** Admin area: screens check the role here, and every action checks it again in the database layer. */
@@ -44,9 +45,12 @@ export function SetupPage() {
   const [error, setError] = useState<string | null>(null);
   const [restore, setRestore] = useState<{ file: File | null; pass: string } | null>(null);
   const [join, setJoin] = useState(false);
+  const [understood, setUnderstood] = useState(false);
   if (dataset !== 'live') return <EmptyState icon="info" text="Setup is only for Real records. Practice is ready to use." />;
   if (staffCount === undefined) return <p role="status">Loading…</p>;
   if (staffCount > 0) return <EmptyState icon="task_alt" text="Setup is done. An admin can add staff in Admin → Staff." />;
+  // Every way into Real records (new setup, join, restore) starts with what the prototype is and is not.
+  if (!understood) return <SetupFrame step={1} kind="new"><RealRecordsPrototypeNotice onAccept={() => setUnderstood(true)} /></SetupFrame>;
   const field = (k: keyof typeof f, label: string, type = 'text') => (
     <label className="flex flex-col gap-1"><span className={labelCls}>{label}</span>
       <input type={type} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} className={fieldCls()} aria-label={label} autoComplete="off" {...(k === 'pin' ? { inputMode: 'numeric' as const, maxLength: 4 } : {})} /></label>

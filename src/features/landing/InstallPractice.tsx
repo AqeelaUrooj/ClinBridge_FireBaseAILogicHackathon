@@ -1,12 +1,11 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../../components/ui';
-import { PUBLIC_DEMO } from '../../config/publicDemo';
 import { askToInstall, browserKind, CANNOT_INSTALL, chooseBrowserTab, INSTALL_STEPS, useInstallState, type InstallState } from '../../lib/install';
 import { useOfflineReady } from '../../lib/offlineCopy';
 
-/** The installed app's name, as in the manifest of this build (vite.config.ts). */
-export const APP_NAME = PUBLIC_DEMO ? 'ClinBridge Practice' : 'ClinBridge';
+/** The installed app's name, the same in every build (vite.config.ts manifest). Practice is a mode inside it. */
+export const APP_NAME = 'ClinBridge';
 
 export const RESULT: Partial<Record<InstallState, string>> = {
   standalone: 'You are using the installed app.',
@@ -82,12 +81,12 @@ export function InstallPractice({ children }: { children: ReactNode }) {
         <InstallCta />
         {children}
       </div>
-      <section id="install" tabIndex={-1} className="lp-install" aria-label="About the Practice app">
-        <p>Install ClinBridge on your laptop, then open it from the Start menu to explore the fictional nursing downtime demonstration, including offline charting.</p>
+      <section id="install" tabIndex={-1} className="lp-install" aria-label="About the ClinBridge app">
+        <p>Install ClinBridge on your laptop, then open it from the Start menu. Its Practice mode has the fictional nursing downtime demonstration, including offline charting.</p>
         {result && <p role="status" className="lp-install-result">{result}</p>}
         {help && <InstallHelp />}
         {import.meta.env.PROD && <p role="status" className="lp-install-offline"><Icon name={offline ? 'offline_pin' : 'downloading'} /> {offline ? 'Saved in this browser. It now opens without internet.' : 'Saving the app for offline use. Stay online until this is done.'}</p>}
-        <p>This is a web app that your browser installs. There is no .exe file. Fictional patients only: never enter real patient details.</p>
+        <p>This is a web app that your browser installs. There is no .exe file. It is a prototype: demonstrations use fictional Practice patients, and real patient details must never be entered.</p>
       </section>
     </>
   );

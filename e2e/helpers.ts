@@ -12,6 +12,16 @@ export async function unlockPractice(page: Page) {
   await expect(unlock).toBeHidden({ timeout: 15_000 });
 }
 
+/** First-time setup of Real records starts with the prototype notice (RealRecordsPrototype.tsx): tick and continue. */
+export async function passPrototypeNotice(page: Page) {
+  const notice = page.getByRole('region', { name: 'Real records is a prototype' });
+  await expect(notice).toBeVisible();
+  await expect(notice.getByRole('button', { name: 'Continue to setup' })).toBeDisabled();
+  await notice.getByRole('checkbox').check();
+  await notice.getByRole('button', { name: 'Continue to setup' }).click();
+  await expect(notice).toHaveCount(0);
+}
+
 /** After a navigation: unlock if the unlock screen is showing, otherwise carry on. */
 export async function unlockIfNeeded(page: Page) {
   const unlock = page.getByRole('heading', { name: 'Unlock records on this laptop' });

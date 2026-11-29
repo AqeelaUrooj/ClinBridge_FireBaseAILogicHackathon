@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { NOT_REAL, expectFits, openAdmin } from './adminHelpers';
 import { pdfPageTexts } from './pdfText';
-import { unlockIfNeeded } from './helpers';
+import { unlockIfNeeded, passPrototypeNotice } from './helpers';
 
 /** Settings and the frame around first-time setup (Stitch "Administration settings", "First-time setup wizard"). Fictional data only. */
 test.use({ serviceWorkers: 'block' });
@@ -58,6 +58,7 @@ async function openSetup(page: Page) {
   await page.getByRole('radio', { name: /Real records/ }).click();
   await page.getByRole('button', { name: 'Open first-time setup' }).click();
   await expect(page.getByRole('heading', { name: 'First-time setup' })).toBeVisible();
+  await passPrototypeNotice(page);
 }
 
 test('setup shows its steps and real browser facts; the form and its checks are as before', async ({ page }) => {

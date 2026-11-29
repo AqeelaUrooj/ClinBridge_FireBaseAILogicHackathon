@@ -41,7 +41,7 @@ async function reconnect() {
 }
 
 test('the first start works with no network once the public page was seen: fictional records are made on the laptop', async () => {
-  await page.goto(site.url);
+  await page.goto(site.url + '/landing'); // the public page (the installed window opens / as the sign-in)
   await savedOffline(page);
   expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true); // no reload was needed
   expect(await page.evaluate(() => indexedDB.databases())).toEqual([]);
@@ -52,7 +52,7 @@ test('the first start works with no network once the public page was seen: ficti
   for (const path of ['/', '/landing', '/ward', '/patients/pt-03/meds']) { // direct addresses and refresh, still offline
     await page.goto(site.url + path);
     await page.reload();
-    await expect(page.getByRole('heading', { name: path.length > 8 || path === '/ward' ? /Unlock records|Who are you/ : /When the EHR goes down/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: path === '/landing' ? /When the EHR goes down/ : /Unlock records|Who are you/ })).toBeVisible(); // in the app window / is the sign-in
   }
 });
 
@@ -62,7 +62,7 @@ test('judge demo: outage, no network, chart, restart, recovery, export', async (
   let seen = watch(page);
 
   // A: online first start
-  await page.goto(site.url);
+  await page.goto(site.url + '/landing'); // the public page (the installed window opens / as the sign-in)
   await savedOffline(page);
   await go(page, '/sign-in'); // the installed app starts at /sign-in
   await signIn(page);
@@ -212,9 +212,41 @@ test('a newer version waits: no reload while charting, records kept, used after 
   await expect(page).toHaveTitle('ClinBridge v2');
 });
 
+test('Update now: refused while someone is signed in in another window; then used at once in every window, records kept', async () => {
+  await page.goto(site.url + '/sign-in');
+  await savedOffline(page);
+  await signIn(page);
+  await recordPulse(page, 'pt-01', '88');
+  const other = await ctx.newPage(); // a second ClinBridge window, someone signed in there
+  await other.goto(site.url + '/sign-in');
+  await signIn(other, /Sara Whitfield/);
+
+  const index = join(site.dir, 'index.html'), sw = join(site.dir, 'sw.js');
+  writeFileSync(index, readFileSync(index, 'utf8').replace('<title>ClinBridge</title>', '<title>ClinBridge v2</title>'));
+  writeFileSync(sw, readFileSync(sw, 'utf8').replace(/\{url:"index\.html",revision:"[^"]+"\}/, '{url:"index.html",revision:"v2"}'));
+  await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
+  await expect.poll(() => page.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting)).toBe(true);
+
+  await signOut(page);
+  const banner = page.getByRole('status').filter({ hasText: 'A newer version of ClinBridge is ready.' });
+  await expect(banner).toContainText(/Now running: ClinBridge \d+\.\d+\.\d+ · /);
+  await banner.getByRole('button', { name: 'Update now' }).click();
+  await expect(banner.getByRole('alert')).toContainText('Someone is signed in in another ClinBridge window');
+  await expect(page).toHaveTitle('ClinBridge');
+  await expect(other).toHaveTitle('ClinBridge'); // nothing replaced under the person who is working
+
+  await signOut(other);
+  await banner.getByRole('button', { name: 'Update now' }).click();
+  await expect(page).toHaveTitle('ClinBridge v2', { timeout: 20_000 });
+  await expect(other).toHaveTitle('ClinBridge v2', { timeout: 20_000 }); // the other idle window follows, never mixed
+  await signIn(page);
+  await openPatient(page, 'pt-01', '/vitals');
+  await expect(lastPulse(page)).toContainText('88');
+});
+
 test('first visit cut off while the app is being stored: it says so, and the next visit completes it', async () => {
   site.broken = (path) => path.includes('material-symbols') || path.includes('seed');
-  await page.goto(site.url);
+  await page.goto(site.url + '/landing'); // the public page (the installed window opens / as the sign-in)
   await expect(page.getByText('Saving the app for offline use. Stay online until this is done.')).toBeVisible();
   await page.waitForTimeout(3000);
   await expect(page.getByText('Saved in this browser.')).toHaveCount(0); // never claimed
@@ -239,7 +271,7 @@ test('the records of the first start survive being closed in the middle of it', 
 
 test('pending drafts: the admin list and a nurse confirming work with no network and stay after a restart', async () => {
   test.setTimeout(180_000);
-  await page.goto(site.url);
+  await page.goto(site.url + '/landing'); // the public page (the installed window opens / as the sign-in)
   await savedOffline(page);
   await go(page, '/sign-in'); // the installed app starts at /sign-in
   await signIn(page, /Kim Ellis/);

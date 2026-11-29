@@ -48,6 +48,9 @@ export function watchInstall() {
     result = 'installed';
     changed();
   });
+  // Installing from a tab moves THAT tab, at its address, into the new app window (Chromium): the page is not loaded
+  // again, only its display mode changes. Listen, so the app window leaves the public page at once (Root.tsx).
+  for (const mode of ['standalone', 'minimal-ui', 'fullscreen']) window.matchMedia?.(`(display-mode: ${mode})`).addEventListener?.('change', changed);
 }
 
 /** Show the browser's own install dialog. Call it from a click. False: there is none to show. */

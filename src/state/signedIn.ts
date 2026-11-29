@@ -14,6 +14,9 @@ export function setSignedIn(value: boolean) {
   listeners.forEach((l) => l());
 }
 
+/** The same yes/no outside React (other windows ask before a new version is used). */
+export const isSignedInNow = () => signedIn;
+
 export function useSignedIn(): boolean {
   return useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => signedIn);
 }
