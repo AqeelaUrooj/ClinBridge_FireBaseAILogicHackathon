@@ -404,7 +404,7 @@ class _ReadinessScreenState extends State<ReadinessScreen> {
               const SizedBox(height: 2),
               Text('$n Paper or Draft Record${n == 1 ? '' : 's'} Awaiting a Nurse Check', style: T.headlineSm.bold.s(17, 21)),
               const SizedBox(height: 2),
-              Text('A nurse compares each draft with its paper or other source and confirms it. Until then it is not a confirmed record.', style: T.bodySm.c(C.onSecondaryContainer)),
+              Text('A nurse checks each draft against its source. Until then it is not a confirmed record.', style: T.bodySm.c(C.onSecondaryContainer)),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 4, children: [
                 Tap(
@@ -847,7 +847,7 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
         if (widget.preview)
           Box(
             shadow: true,
-            child: _note('This is the list only. Ticks are kept for one practice downtime and can be changed by a signed-in admin.'),
+            child: _note('Preview only. A signed-in admin ticks the steps.'),
           ),
       ],
     );
@@ -1094,7 +1094,7 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
           for (final e in people.entries) person(e.key, staffName(s, e.key), '${e.value.$1} step${e.value.$1 == 1 ? '' : 's'} ticked • last ${hm(e.value.$2)}', 'Ticked', true, C.primaryContainer),
           person(clearedBy, clearedBy == null ? 'Network Clearance' : staffName(s, clearedBy), clearedBy == null ? 'Not cleared on this phone' : 'Back online (Practice) • ${dateTimeLabel(ev!.networkClearedAt)}', clearedBy == null ? 'Open' : 'Cleared', clearedBy != null, C.secondary),
           const SizedBox(height: 4),
-          _note('Switching to Back online is a local Practice change on this phone. The app pings no network, opens no connection and sends nothing.'),
+          _note('Back online is a local change on this phone. Nothing is sent.'),
         ]),
       ),
     );
@@ -1213,7 +1213,7 @@ class _PinSheetState extends State<_PinSheet> {
             Expanded(child: Text('Admin PIN (${app.user!.name})', style: T.headlineSm.bold)),
             Tap(label: 'Close', onTap: _busy ? null : () => Navigator.of(context).pop(), child: const Ic(Symbols.close, size: 24, color: C.secondary)),
           ]),
-          Text('Switch the Practice records on this phone to Back online. This is a local Practice change: no network ping, and nothing is sent.', style: T.bodySm.c(C.onSurfaceVariant)),
+          Text('Switch this phone to Back online. Local change only; nothing is sent.', style: T.bodySm.c(C.onSurfaceVariant)),
           const SizedBox(height: 16),
           PinDots(_pin.length),
           const SizedBox(height: 8),

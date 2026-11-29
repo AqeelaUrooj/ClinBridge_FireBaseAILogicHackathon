@@ -1245,7 +1245,7 @@ class _VitalsReviewState extends State<VitalsReviewScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Ready for local device storage', style: T.labelMd.c(C.primaryFixed)),
               const SizedBox(height: 2),
-              Text('The record is kept encrypted on this phone with your name and the time, and stays there for local review. Nothing is sent.', style: T.bodySm.s(12, 19.5).c(C.onPrimaryContainer)),
+              Text('Saved on this phone with your name and the time. Nothing is sent.', style: T.bodySm.s(12, 19.5).c(C.onPrimaryContainer)),
             ]),
           ),
         ]),
