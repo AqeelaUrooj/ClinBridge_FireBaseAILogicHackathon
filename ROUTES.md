@@ -84,7 +84,7 @@ Nurses never see admin links, and `/admin/*` refuses non-admins ("Admins only.")
 
 ## Public homepage
 
-`/` (for visitors) and `/landing` render the same `LandingPage` outside the clinical providers: no vault, no database, no patient, no clinical code. Launch Practice Demo opens the existing Practice sign-in flow.
+`/` (for visitors) and `/landing` render the same `LandingPage` outside the clinical providers: no vault, no database, no patient, no clinical code. Its buttons install the app (**Install ClinBridge Practice**, the browser's own install dialog, or its instructions); nothing on it opens the app in the browser tab. Inside the installed app's window the same button reads **Open ClinBridge Practice** and goes to `/sign-in`.
 
 | Visitor state | Opening `/` |
 |---|---|
@@ -97,5 +97,5 @@ Nurses never see admin links, and `/admin/*` refuses non-admins ("Admins only.")
 - `src/Root.tsx` decides. It knows one yes/no from memory (`src/state/signedIn.ts`); that is not a permission. `RequireAuth` still protects every clinical address and sends visitors to `/sign-in`.
 - The installed app opens at `/sign-in`, as before (`start_url` in `vite.config.ts`; `id: '/'` keeps it the same installed app).
 - Leaving the clinical app for `/` or `/landing` locks the encrypted records: the key is dropped, running cloud requests stop, and coming back asks for the unlock and the PIN.
-- Public judge website (`npm run build:judge`): the landing page also has the product access section (web, desktop, Android), Install Desktop App and View Project on GitHub; `/setup` goes to `/sign-in`; only Practice exists. See docs/JUDGE_DEMO_GUIDE.md.
-- Launch Practice Demo always opens Practice. On a laptop with Real records, staff open `/sign-in` (or the installed app).
+- Every build: the landing page has the product access section (desktop, Android) and View Project on GitHub. `/sign-in?demo=practice` always opens Practice. On a laptop with Real records, staff open `/sign-in` (or the installed app).
+- Public judge website (`npm run build:judge`): `/setup` goes to `/sign-in`; only Practice exists. An app address opened in a normal browser tab (not the installed window) shows the install-first screen (`src/features/landing/InstallFirst.tsx`) at the same address, without a redirect; **Continue in this browser tab** is remembered by that browser (`localStorage` `clinbridge.useInBrowserTab`). Local builds have no install-first screen. See docs/JUDGE_DEMO_GUIDE.md.

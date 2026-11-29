@@ -1,13 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { unlockIfNeeded, unlockPractice } from '../e2e/helpers';
-import { go, noRealCloud, openPatient, pin, savedOffline, signIn, signOut, watch } from './site';
+import { asInstalledApp, go, noRealCloud, openPatient, pin, savedOffline, signIn, signOut, watch } from './site';
 
 /** The public website of the judge build: landing page, installation, Practice only, routing. Fictional data only. */
 test.beforeEach(({ context }) => noRealCloud(context));
 const landing = (page: Page) => page.getByRole('heading', { level: 1, name: /When the EHR goes down/ });
-const install = (page: Page) => page.locator('.lp-actions').getByRole('button', { name: 'Install Desktop App' });
-const access = (page: Page) => page.getByRole('region', { name: 'Web, desktop and Android' });
+const install = (page: Page) => page.locator('.lp-actions').getByRole('button', { name: 'Install ClinBridge Practice' });
+const access = (page: Page) => page.getByRole('region', { name: 'Desktop and Android' });
+const first = (page: Page) => page.getByRole('heading', { level: 1, name: 'Use ClinBridge Practice as an installed app' });
 const about = (page: Page) => page.getByRole('region', { name: 'About the Practice app' });
 const unlock = (page: Page) => page.getByRole('heading', { name: 'Unlock records on this laptop' });
 const databases = (page: Page) => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
@@ -20,7 +21,9 @@ test('/ and /landing are public: every action is real, nothing clinical is loade
     expect(response!.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
     await expect(landing(page)).toBeVisible();
     const main = page.getByRole('main');
-    await expect(main.getByRole('link', { name: /Launch Practice Demo/ }).first()).toHaveAttribute('href', '/sign-in?demo=practice');
+    await expect(page.getByRole('link', { name: /Launch Practice/ })).toHaveCount(0); // install first: nothing opens the app in this tab
+    expect(await page.locator('a[href^="/sign-in"]').count()).toBe(0);
+    expect(await page.getByRole('button', { name: 'Install ClinBridge Practice' }).count()).toBeGreaterThanOrEqual(5); // hero, header, preview, call to action, footer, desktop card
     await expect(main.getByRole('link', { name: 'View Project on GitHub' }).first()).toHaveAttribute('href', 'https://github.com/AqeelaUrooj/ClinBridge_FireBaseAILogicHackathon');
     await expect(main.getByRole('link', { name: 'Watch Demo Video' })).toHaveCount(0); // no address was given
     await expect(install(page)).toBeVisible();
@@ -52,13 +55,13 @@ for (const width of [1440, 768, 390, 360]) {
   });
 }
 
-test('product access: web and desktop work, the Android button is on only with a published release', async ({ page }) => {
+test('product access: desktop installs, the Android button is on only with a published release', async ({ page }) => {
   await page.goto('/');
   await page.locator('.lp-actions').getByRole('link', { name: 'Android App' }).click();
   await expect(page).toHaveURL(/#access$/);
   await expect(access(page)).toBeInViewport();
-  await expect(access(page).getByRole('link', { name: /Launch Practice Demo/ })).toHaveAttribute('href', '/sign-in?demo=practice');
-  await access(page).getByRole('button', { name: 'Install Desktop App' }).click();
+  await expect(access(page).getByRole('heading', { name: 'Web application' })).toHaveCount(0);
+  await access(page).getByRole('button', { name: 'Install ClinBridge Practice' }).click();
   await expect(access(page).getByRole('note', { name: 'How to install' })).toContainText(/In Chrome: click the install icon/);
   await expect(access(page)).toContainText('Separate Practice-only offline prototype. Firebase AI features are available in the web application, not the Android application.');
   const { ANDROID_RELEASE: release, androidDownload } = await import('../src/config/androidRelease');
@@ -79,7 +82,7 @@ test('product access: web and desktop work, the Android button is on only with a
 test('desktop card: accepted, installed, and no button inside the installed app', async ({ page }) => {
   await page.goto('/');
   await offer(page, 'accepted');
-  await access(page).getByRole('button', { name: 'Install Desktop App' }).click();
+  await access(page).getByRole('button', { name: 'Install ClinBridge Practice' }).click();
   await expect(access(page)).toContainText('You accepted.');
   await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
   await expect(access(page)).toContainText('Your browser installed ClinBridge Practice.');
@@ -89,7 +92,8 @@ test('desktop card: accepted, installed, and no button inside the installed app'
   });
   await page.reload();
   await expect(access(page)).toContainText('You are using the installed app.');
-  await expect(page.getByRole('button', { name: 'Install Desktop App' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Install ClinBridge/ })).toHaveCount(0);
+  await expect(access(page).getByRole('link', { name: /Open ClinBridge Practice/ })).toHaveAttribute('href', '/sign-in?demo=practice'); // the installed window is never stuck on this page
 });
 
 test('manifest, icons and what Chrome says about installability', async ({ page, request }) => {
@@ -124,7 +128,7 @@ const offer = (page: Page, outcome: 'accepted' | 'dismissed' | 'error') => page.
 }, outcome);
 const asked = (page: Page) => page.evaluate(() => (window as unknown as { asked?: number }).asked ?? 0);
 
-test('install button: no dialog from the browser, so instructions; the demo stays usable', async ({ page }) => {
+test('install button: no dialog from the browser, so instructions; every install button leads there', async ({ page }) => {
   await page.goto('/');
   await install(page).click();
   const help = page.getByRole('note', { name: 'How to install' });
@@ -132,9 +136,10 @@ test('install button: no dialog from the browser, so instructions; the demo stay
   await expect(help).toContainText('may already be installed');
   await expect(about(page)).not.toContainText(/installed ClinBridge Practice|is installing|You accepted/);
   await expect(page.locator('progress, [role=progressbar]')).toHaveCount(0);
-  await page.getByRole('main').getByRole('link', { name: /Launch Practice Demo/ }).first().click();
-  await unlockIfNeeded(page);
-  await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
+  await expect(help).not.toContainText('in this browser tab instead'); // Chrome can install
+  await page.locator('.lp-footer').getByRole('button', { name: 'Install ClinBridge Practice' }).click();
+  await expect(about(page)).toBeInViewport();
+  await expect(help).toBeVisible();
 });
 
 test('install button: the dialog opens only from the click; accepted is not "installed" until the browser says so', async ({ page }) => {
@@ -181,6 +186,7 @@ test('inside the installed app there is no install button', async ({ page }) => 
 });
 
 test('Practice only: an old Real preference, /setup and the unlock screen never open Real records', async ({ page }, info) => {
+  await asInstalledApp(page);
   await page.addInitScript(() => localStorage.setItem('dtk.dataset', 'live'));
   await page.goto('/sign-in');
   await unlockIfNeeded(page);
@@ -209,6 +215,7 @@ test('Practice only: an old Real preference, /setup and the unlock screen never 
 });
 
 test('photo of paper says: a made-up sheet only', async ({ page }) => {
+  await asInstalledApp(page);
   await page.goto('/sign-in');
   await signIn(page);
   await openPatient(page, 'pt-01', '/capture');
@@ -218,6 +225,7 @@ test('photo of paper says: a made-up sheet only', async ({ page }) => {
 
 for (const [who, home] of [[/Daniel Okafor/, '/ward'], [/Kim Ellis/, '/admin']] as const) {
   test(`installed start address, then ${home}; / goes back there; locked stays locked`, async ({ page }) => {
+    await asInstalledApp(page);
     await page.goto('/sign-in'); // start_url
     await signIn(page, who);
     await expect(page).toHaveURL(new RegExp(home + '$'));
@@ -235,6 +243,7 @@ for (const [who, home] of [[/Daniel Okafor/, '/ward'], [/Kim Ellis/, '/admin']] 
 }
 
 test('leaving to the public page drops the key: no request, no record, and the unlock is asked again', async ({ page }) => {
+  await asInstalledApp(page);
   await page.goto('/sign-in');
   await signIn(page);
   await openPatient(page, 'pt-01');
@@ -258,6 +267,7 @@ test('leaving to the public page drops the key: no request, no record, and the u
 
 for (const route of ['/ward', '/admin', '/patients/pt-01', '/patients/pt-01/report?sheet=shift', '/drill/compare', '/export', '/nothing/here']) {
   test(`${route} by address and after a refresh: the app opens and asks for sign-in`, async ({ page }) => {
+    await asInstalledApp(page);
     for (const load of [() => page.goto(route), () => page.reload()]) {
       expect((await load())!.status()).toBe(200);
       await unlockIfNeeded(page);
@@ -266,6 +276,74 @@ for (const route of ['/ward', '/admin', '/patients/pt-01', '/patients/pt-01/repo
     }
   });
 }
+
+test('a browser tab: app addresses ask to install first, without a redirect; nothing clinical is loaded', async ({ page }, info) => {
+  for (const route of ['/sign-in', '/ward', '/patients/pt-01', '/admin/downtime']) {
+    for (const load of [() => page.goto(route), () => page.reload()]) {
+      expect((await load())!.status()).toBe(200);
+      await expect(first(page)).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe(route); // no redirect, so no loop
+      await expect(unlock(page)).toHaveCount(0);
+    }
+  }
+  await expect(page.getByText('Practice demonstration: fictional patients only. Never enter real patient details.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Already installed?' })).toBeVisible();
+  await savedOffline(page); // the service worker is not held up
+  expect(await databases(page)).toEqual([]);
+  expect(await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /ClinicalApplication/.test(e.name)).length)).toBe(0);
+  await page.screenshot({ path: info.outputPath('screens', 'install-first.png'), fullPage: true });
+  await page.getByRole('link', { name: 'Back to the ClinBridge website' }).click();
+  await expect(landing(page)).toBeVisible();
+});
+
+test('a browser tab: install from this screen; already installed; or continue in the tab, which is remembered', async ({ page }) => {
+  await page.goto('/sign-in?demo=practice');
+  const button = page.getByRole('button', { name: 'Install ClinBridge Practice' });
+  await button.click(); // no dialog from the browser
+  await expect(page.getByRole('note', { name: 'How to install' })).toContainText(/In Chrome: click the install icon/);
+  await offer(page, 'accepted');
+  await button.click();
+  await expect(page.getByRole('status').filter({ hasText: 'You accepted.' })).toBeVisible();
+  expect(await asked(page)).toBe(1);
+  await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
+  await expect(page.getByText('Your browser installed ClinBridge Practice. Open it from the Start menu')).toBeVisible();
+  await expect(first(page)).toBeVisible(); // installing does not open the app in this tab
+  await page.getByText('Cannot install on this computer?').click();
+  await page.getByRole('button', { name: 'Continue in this browser tab' }).click();
+  await unlockIfNeeded(page);
+  await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
+  await expect(first(page)).toHaveCount(0);
+  await page.goto('/ward');
+  await unlockIfNeeded(page);
+  await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible(); // remembered by this browser
+});
+
+test('the installed window opens the app at once, also by address', async ({ page }) => {
+  await asInstalledApp(page);
+  for (const route of ['/sign-in', '/ward']) {
+    await page.goto(route);
+    await unlockIfNeeded(page);
+    await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
+    await expect(first(page)).toHaveCount(0);
+  }
+});
+
+test.describe('a browser that cannot install (Firefox)', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0' });
+  test('it is told to use Chrome or Edge and may use the browser tab', async ({ page }) => {
+    await page.goto('/sign-in');
+    await expect(first(page)).toBeVisible();
+    await expect(page.getByRole('note', { name: 'This browser cannot install' })).toContainText('Open this site in Chrome or Edge');
+    await expect(page.getByRole('button', { name: 'Install ClinBridge Practice' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Continue in this browser tab' })).toBeVisible(); // already open
+    await page.goto('/');
+    await install(page).click();
+    await page.getByRole('link', { name: 'Use the Practice demo in this browser tab instead' }).click();
+    await unlockIfNeeded(page);
+    await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
+    await expect(first(page)).toHaveCount(0);
+  });
+});
 
 test('firebase.json publishes only the judge build, checked first, and never without a build', () => {
   const { hosting } = JSON.parse(readFileSync('firebase.json', 'utf8')) as { hosting: Record<string, unknown> };

@@ -50,12 +50,22 @@ export class Site {
   async dispose() { await this.stop(); rmSync(this.dir, { recursive: true, force: true }); }
 }
 
-/** A browser profile on disk: what a judge's Chrome keeps when the window is closed. */
+/**
+ * The installed app's own window, simulated: every page of this browser reports display-mode standalone. Playwright
+ * cannot open a real installed app window; the install-first screen only reads this media query.
+ */
+export const asInstalledApp = (target: BrowserContext | Page) => target.addInitScript(() => {
+  const real = window.matchMedia.bind(window);
+  window.matchMedia = (q) => (q.includes('display-mode: standalone') ? { ...real(q), matches: true, media: q, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList : real(q));
+});
+
+/** A browser profile on disk: what a judge's Chrome keeps when the window is closed. Used as the installed app. */
 export async function openProfile(dir: string, offline = false) {
   const ctx = await chromium.launchPersistentContext(dir, {
     ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), viewport: { width: 1366, height: 768 }, offline,
   });
   await noRealCloud(ctx);
+  await asInstalledApp(ctx);
   return ctx;
 }
 

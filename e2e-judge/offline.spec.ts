@@ -46,7 +46,7 @@ test('the first start works with no network once the public page was seen: ficti
   expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true); // no reload was needed
   expect(await page.evaluate(() => indexedDB.databases())).toEqual([]);
   await disconnect();
-  await page.getByRole('main').getByRole('link', { name: /Launch Practice Demo/ }).first().click();
+  await go(page, '/sign-in'); // the installed app starts at /sign-in
   await signIn(page);
   await expect(page.getByRole('article')).toHaveCount(10);
   for (const path of ['/', '/landing', '/ward', '/patients/pt-03/meds']) { // direct addresses and refresh, still offline
@@ -64,7 +64,7 @@ test('judge demo: outage, no network, chart, restart, recovery, export', async (
   // A: online first start
   await page.goto(site.url);
   await savedOffline(page);
-  await page.getByRole('main').getByRole('link', { name: /Launch Practice Demo/ }).first().click();
+  await go(page, '/sign-in'); // the installed app starts at /sign-in
   await signIn(page);
   await expect(page.getByRole('article')).toHaveCount(10);
   await openPatient(page, 'pt-09');
@@ -241,7 +241,7 @@ test('pending drafts: the admin list and a nurse confirming work with no network
   test.setTimeout(180_000);
   await page.goto(site.url);
   await savedOffline(page);
-  await page.getByRole('main').getByRole('link', { name: /Launch Practice Demo/ }).first().click();
+  await go(page, '/sign-in'); // the installed app starts at /sign-in
   await signIn(page, /Kim Ellis/);
   await go(page, '/drafts');
   await expect(page.getByTestId('draft-e-048')).toContainText('Sara Whitfield, LPN');

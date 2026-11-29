@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ANDROID_RELEASE, androidDownload, REPOSITORY, type AndroidRelease } from '../../config/androidRelease';
@@ -6,9 +7,17 @@ import { ProductAccess, PROJECT_LINKS } from './ProductAccess';
 
 /** Not a real release: only to see what the page does when there is one. */
 const example: AndroidRelease = { tag: 'android-v9.9.9', version: '9.9.9', bytes: 50_000_000, sha256: 'a'.repeat(64) };
-const show = (release: AndroidRelease | null) => render(<ProductAccess launch={<a href="/sign-in?demo=practice">Launch Practice Demo</a>} release={release} />);
+const show = (release: AndroidRelease | null) => render(<MemoryRouter><ProductAccess release={release} /></MemoryRouter>);
 
 describe('product access', () => {
+  it('installs the desktop app; nothing opens the app in this browser tab', () => {
+    show(null);
+    expect(screen.getByRole('heading', { name: 'Desktop and Android' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Install ClinBridge/ })).toBeEnabled();
+    expect(screen.queryByRole('link', { name: /Launch Practice|Open ClinBridge/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Web application' })).toBeNull();
+  });
+
   it('without a release: the button is off and no release address is on the page', () => {
     const { container } = show(null);
     expect(screen.getByRole('button', { name: /Download Android APK/ })).toBeDisabled();
