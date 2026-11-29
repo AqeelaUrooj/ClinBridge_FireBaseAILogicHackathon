@@ -53,11 +53,14 @@ for (const width of [1440, 1024, 768, 390, 360]) {
   });
 }
 
-test('Practice CTA enters the existing PIN flow with a prior Real preference', async ({ page }) => {
+test('the landing page offers installation, not a launch link; /sign-in?demo=practice opens Practice over a prior Real preference', async ({ page }) => {
   await page.goto('/landing');
+  await expect(page.getByRole('link', { name: /Launch Practice/ })).toHaveCount(0);
+  expect(await page.locator('a[href^="/sign-in"]').count()).toBe(0);
+  await page.locator('.lp-actions').getByRole('button', { name: 'Install ClinBridge' }).click();
+  await expect(page.getByRole('note', { name: 'How to install' })).toBeVisible();
   await page.evaluate(() => localStorage.setItem('dtk.dataset', 'live'));
-  await page.getByRole('main').getByRole('link', { name: /Launch Practice Demo/ }).first().click();
-  await expect(page).toHaveURL(/\/sign-in\?demo=practice$/);
+  await page.goto('/sign-in?demo=practice');
   await page.getByRole('button', { name: /Daniel Okafor/ }).click();
   await expect(page.getByRole('heading', { name: /Enter your PIN/ })).toBeVisible();
 });

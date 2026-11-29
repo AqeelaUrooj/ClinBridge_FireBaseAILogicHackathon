@@ -63,7 +63,7 @@ test('admission to discharge, offline, with recovery and the FHIR file', async (
   await site.stop();
   await ctx.setOffline(true); // from here on there is no network at all
   let seen = watch(page);
-  await page.getByRole('main').getByRole('link', { name: /Launch Practice Demo/ }).first().click();
+  await go(page, '/sign-in'); // the installed app starts at /sign-in
 
   // 1. Admission staff register a fictional patient and assign a free bed
   await signIn(page, /Leila Marquez/);

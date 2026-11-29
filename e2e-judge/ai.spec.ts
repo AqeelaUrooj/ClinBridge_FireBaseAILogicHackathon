@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { go, openPatient, signIn, signOut, watch } from './site';
+import { asInstalledApp, go, openPatient, signIn, signOut, watch } from './site';
 
 /**
  * AI rules in the judge build. This server has the same build with FAKE Firebase values (playwright.judge.config.ts).
@@ -8,6 +8,7 @@ import { go, openPatient, signIn, signOut, watch } from './site';
  * The stand-ins answer only after the Content-Security-Policy let the request out, so the policy is tested too.
  */
 test.use({ serviceWorkers: 'block' });
+test.beforeEach(({ context }) => asInstalledApp(context));
 const WITH_FAKE_AI = 'http://localhost:4286';
 const ANSWER = '{"bp_systolic":134,"bp_diastolic":80,"heart_rate":74,"resp_rate":16,"temp_c":36.8,"spo2":97,"consciousness":"Alert"}';
 

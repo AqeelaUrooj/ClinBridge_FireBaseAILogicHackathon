@@ -69,3 +69,35 @@ describe('installing the Practice app', () => {
     expect(m.INSTALL_STEPS[m.browserKind(ua, touch)].length).toBeGreaterThan(20);
   });
 });
+
+describe('install first (public demo in a browser tab)', () => {
+  it('the installed window counts as installed; a browser tab does not', () => {
+    expect(m.isStandalone()).toBe(false);
+    standalone(true);
+    expect(m.isStandalone()).toBe(true);
+  });
+  it('choosing the browser tab is remembered by this browser', async () => {
+    localStorage.clear();
+    expect(m.browserTabChosen()).toBe(false);
+    m.chooseBrowserTab();
+    expect(m.browserTabChosen()).toBe(true);
+    vi.resetModules();
+    const again = await import('./install');
+    expect(again.browserTabChosen()).toBe(true); // after a reload
+    localStorage.clear();
+  });
+  it('blocked storage: the choice still lasts for this page', async () => {
+    localStorage.clear();
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    expect(m.browserTabChosen()).toBe(false);
+    m.chooseBrowserTab();
+    expect(m.browserTabChosen()).toBe(true);
+    get.mockRestore();
+    set.mockRestore();
+  });
+  it('Firefox and unknown browsers are told to use Chrome or Edge', () => {
+    expect(m.CANNOT_INSTALL).toEqual(['firefox', 'other']);
+    for (const k of m.CANNOT_INSTALL) expect(m.INSTALL_STEPS[k]).toMatch(/Chrome or Edge/);
+  });
+});

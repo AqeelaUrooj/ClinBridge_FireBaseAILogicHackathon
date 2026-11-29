@@ -46,7 +46,7 @@ test('the first start works with no network once the public page was seen: ficti
   expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true); // no reload was needed
   expect(await page.evaluate(() => indexedDB.databases())).toEqual([]);
   await disconnect();
-  await page.getByRole('main').getByRole('link', { name: /Launch Practice Demo/ }).first().click();
+  await go(page, '/sign-in'); // the installed app starts at /sign-in
   await signIn(page);
   await expect(page.getByRole('article')).toHaveCount(10);
   for (const path of ['/', '/landing', '/ward', '/patients/pt-03/meds']) { // direct addresses and refresh, still offline
@@ -64,7 +64,7 @@ test('judge demo: outage, no network, chart, restart, recovery, export', async (
   // A: online first start
   await page.goto(site.url);
   await savedOffline(page);
-  await page.getByRole('main').getByRole('link', { name: /Launch Practice Demo/ }).first().click();
+  await go(page, '/sign-in'); // the installed app starts at /sign-in
   await signIn(page);
   await expect(page.getByRole('article')).toHaveCount(10);
   await openPatient(page, 'pt-09');
@@ -235,4 +235,41 @@ test('the records of the first start survive being closed in the middle of it', 
   await page.goto(site.url + '/sign-in');
   await signIn(page);
   await expect(page.getByRole('article')).toHaveCount(10);
+});
+
+test('pending drafts: the admin list and a nurse confirming work with no network and stay after a restart', async () => {
+  test.setTimeout(180_000);
+  await page.goto(site.url);
+  await savedOffline(page);
+  await go(page, '/sign-in'); // the installed app starts at /sign-in
+  await signIn(page, /Kim Ellis/);
+  await go(page, '/drafts');
+  await expect(page.getByTestId('draft-e-048')).toContainText('Sara Whitfield, LPN');
+  await signOut(page);
+  await disconnect();
+  await ctx.close();
+  await open(true); // a restart with no network and no website
+  await page.goto(site.url + '/sign-in').catch(() => undefined);
+  await signIn(page, /Kim Ellis/);
+  await go(page, '/drafts');
+  await expect(page.getByRole('list', { name: 'Pending drafts' }).getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByTestId('draft-e-048')).toContainText('Rosa Santos');
+  await signOut(page);
+  await signIn(page);
+  await go(page, '/drafts');
+  await page.getByLabel('Only drafts I made').uncheck();
+  await page.getByTestId('draft-e-048').getByRole('link', { name: 'Check and confirm' }).click();
+  await page.getByRole('dialog', { name: 'Is this the right patient?' }).getByRole('button', { name: 'Yes, open' }).click();
+  await page.getByLabel('I checked every value against the paper.').check();
+  await page.getByLabel('I re-checked these values and they are right').check();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page).toHaveURL(/\/entries\/e-048$/);
+  await signOut(page);
+  await ctx.close();
+  await open(true);
+  await page.goto(site.url + '/sign-in').catch(() => undefined);
+  await signIn(page, /Kim Ellis/);
+  await go(page, '/drafts');
+  await expect(page.getByRole('list', { name: 'Pending drafts' }).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByTestId('draft-e-048')).toHaveCount(0);
 });

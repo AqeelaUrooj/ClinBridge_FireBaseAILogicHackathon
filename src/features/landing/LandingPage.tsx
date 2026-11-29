@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import charting from './assets/charting.png';
 import report from './assets/report.jpg';
 import trend from './assets/trend.png';
@@ -10,7 +9,7 @@ import tablet from './assets/tablet.jpg';
 import handover from './assets/handover.jpg';
 import { PUBLIC_DEMO } from '../../config/publicDemo';
 import { REPOSITORY as repository } from '../../config/androidRelease';
-import { InstallPractice } from './InstallPractice';
+import { InstallCta, InstallPractice } from './InstallPractice';
 import { ProductAccess } from './ProductAccess';
 import './landing.css';
 
@@ -56,14 +55,10 @@ const questions = [
   ['Does ClinBridge synchronize directly with a hospital EHR?', 'No. The recovery workflow produces a downloadable FHIR R4 Bundle file for downstream review.'],
   ['Can laptops synchronize directly with each other?', 'No. Each laptop maintains its own local vault. Peer-to-peer replication is outside the prototype.'],
   ['How are corrections and audit history managed?', 'A correction records a reason and a new version. The earlier version remains in the history, and audit entries are linked in a hash chain.'],
-  ['Can I try it with fictional patients?', 'Yes. Launch Practice Demo, select a Practice staff member and use the Practice PIN shown on the sign-in screen.'],
+  ['Can I try it with fictional patients?', 'Yes. Install ClinBridge Practice, open it from the Start menu, unlock the Practice records, select a Practice staff member and use the Practice PIN shown on the sign-in screen.'],
   ['Is ClinBridge approved for real patient care?', 'No. ClinBridge is a demonstration prototype for fictional Practice records.'],
   ['How does paper backup work?', 'Select the forms, review the patient identifiers, then open the browser print dialog. The packet builder can prepare sheets for multiple patients.'],
 ];
-
-function DemoLink() {
-  return <Link className="lp-button" to="/sign-in?demo=practice">Launch Practice Demo <span aria-hidden="true">→</span></Link>;
-}
 
 function BedsidePreview() {
   return (
@@ -96,7 +91,7 @@ function BedsidePreview() {
           <div className="lp-anatomy-key"><span /> Injection and IV documentation</div>
         </div>
       </div>
-      <div className="lp-dash-footer"><span><Icon name="description" /> Practice · chart, review and prepare paper forms</span><DemoLink /></div>
+      <div className="lp-dash-footer"><span><Icon name="description" /> Practice · chart, review and prepare paper forms</span><InstallCta /></div>
     </figure>
   );
 }
@@ -128,9 +123,9 @@ export function LandingPage() {
               setMenu(false);
               document.getElementById(id)?.focus();
             }}>{label}</a>)}
-            <div className="lp-mobile-demo"><DemoLink /></div>
+            <div className="lp-mobile-demo"><InstallCta /></div>
           </nav>
-          <div className="lp-header-demo"><DemoLink /></div>
+          <div className="lp-header-demo"><InstallCta /></div>
         </div>
         <div className="lp-operations"><span><i /> Practice demonstration</span><span>Offline charting · Paper forms · FHIR R4 export</span></div>
       </header>
@@ -140,14 +135,12 @@ export function LandingPage() {
             <p className="lp-kicker"><i /> Offline-first nursing documentation</p>
             <h1>When the EHR goes down,<br />{' '}<em>nursing documentation continues.</em></h1>
             <p className="lp-intro">Chart locally, keep a paper backup and prepare for recovery. Explore the workflow with fictional Practice records.</p>
-            {PUBLIC_DEMO ? (
-              <InstallPractice launch={<DemoLink />}>
-                <a className="lp-secondary" href="#access"><Icon name="android" /> Android App ↓</a>
-                <a className="lp-secondary" href={repository}>View Project on GitHub</a>
-                {video.startsWith('https://') && <a className="lp-secondary" href={video}>Watch Demo Video</a>}
-                <a className="lp-secondary" href="#features">Explore Features ↓</a>
-              </InstallPractice>
-            ) : <div className="lp-actions"><DemoLink /><a className="lp-secondary" href="#features">Explore Features ↓</a></div>}
+            <InstallPractice>
+              <a className="lp-secondary" href="#access"><Icon name="android" /> Android App ↓</a>
+              <a className="lp-secondary" href={repository}>View Project on GitHub</a>
+              {video.startsWith('https://') && <a className="lp-secondary" href={video}>Watch Demo Video</a>}
+              <a className="lp-secondary" href="#features">Explore Features ↓</a>
+            </InstallPractice>
             <ul className="lp-metrics">{metrics.map(([label, value, detail, icon]) => (
               <li key={label}><div><small>{label}</small><Icon name={icon} /></div><strong>{value}</strong><p>{detail}</p></li>
             ))}</ul>
@@ -159,7 +152,7 @@ export function LandingPage() {
             <BedsidePreview />
           </div>
         </section>
-        {PUBLIC_DEMO && <ProductAccess launch={<DemoLink />} />}
+        <ProductAccess />
         <section id="workflow" tabIndex={-1} className="lp-tint"><div className="lp-wrap lp-section">
           <div className="lp-section-heading"><div><p className="lp-label">Clinical continuity</p><h2>What happens when the EHR goes offline?</h2></div><p>From preparing the workstation to reconciling the documentation after an outage.</p></div>
           <ol className="lp-steps">{steps.map(([time, status, icon, title, detail, annotation]) => <li key={status}>
@@ -205,15 +198,15 @@ export function LandingPage() {
           <div className="lp-centered"><p className="lp-label">Prototype details</p><h2>Frequently asked questions</h2></div>
           {questions.map(([question, answer]) => <details key={question}><summary>{question}<Icon name="expand_more" /></summary><p>{answer}</p></details>)}
         </div></section>
-        <section className="lp-cta"><div className="lp-wrap"><h2>Walk through a Practice shift</h2><p>Explore local charting, paper backup and structured recovery with fictional records.</p><DemoLink />{PUBLIC_DEMO && <a className="lp-secondary" href="#access">Install Desktop App</a>}</div></section>
+        <section className="lp-cta"><div className="lp-wrap"><h2>Walk through a Practice shift</h2><p>Explore local charting, paper backup and structured recovery with fictional records.</p><InstallCta /><a className="lp-secondary" href="#access">Desktop and Android</a></div></section>
       </main>
       <footer className="lp-footer">
         <div className="lp-footer-strip"><div className="lp-wrap"><span><Icon name="description" /> Prototype documentation</span><div><a href="#workflow">Offline workflow</a><a href="#recovery">Recovery and export</a><a href="#faq">Practice FAQ</a></div></div></div>
         <div className="lp-wrap lp-footer-grid">
           <div><a className="lp-brand" href="#overview"><img src="/icon.svg" alt="" />ClinBridge</a><p>Offline-first nursing documentation prototype.<br />Fictional Practice records only.</p></div>
           <nav aria-label="Footer features"><h3>Platform</h3><a href="#features">Clinical workflows</a><a href="#hybrid-ai">Paper capture and AI</a><a href="#recovery">Recovery and export</a></nav>
-          <nav aria-label="Footer navigation"><h3>Project</h3><a href={repository}>GitHub source</a>{PUBLIC_DEMO && <a href="#access">Web, desktop and Android</a>}<a href={repository + '/blob/main/LICENSE'}>Apache-2.0 license</a><a href="#faq">FAQ</a></nav>
-          <div><h3>Practice</h3><DemoLink /></div>
+          <nav aria-label="Footer navigation"><h3>Project</h3><a href={repository}>GitHub source</a><a href="#access">Desktop and Android</a><a href={repository + '/blob/main/LICENSE'}>Apache-2.0 license</a><a href="#faq">FAQ</a></nav>
+          <div><h3>Practice</h3><InstallCta /></div>
           <p className="lp-footer-note">ClinBridge source is available under Apache-2.0. Practice screens contain fictional records.{PUBLIC_DEMO && <> <a href="/third-party-licenses.txt">Licenses of fonts and code</a></>}</p>
         </div>
       </footer>

@@ -7,6 +7,8 @@ import type { Clock } from '../../lib/time';
 import { TABLE_NAMES } from '../schema';
 import { EntryWriteError, type Actor } from './entries';
 import { ACTIVE_CLINICAL_POLICY } from '../../config/clinicalPolicy';
+import { inDowntime } from '../../lib/recovery';
+import { needsReconciliation } from '../../lib/admission';
 
 /**
  * Admin actions. Every action checks that the actor is an active admin (not only the screen), writes
@@ -102,13 +104,41 @@ export async function clearNetwork(db: DowntimeDB, clock: Clock, actor: Actor, t
 }
 
 /** End the downtime only when every worklist item is signed off (UI/UX: "end only when the worklist is finished"). */
+/**
+ * What stands between this laptop and "End downtime". `blockers` are the rules endDowntime enforces (and nothing
+ * else): an open downtime, network clearance, every worklist item signed off. `notes` are facts worth checking that
+ * do NOT block ending under the current rules (pending drafts, records not yet added to the worklist, no FHIR file,
+ * identities waiting for reconciliation); they are shown, never enforced.
+ */
+export type EndBlocker = { kind: 'no_downtime' | 'not_cleared' | 'worklist_open'; count?: number; text: string };
+export type EndNote = { kind: 'drafts' | 'not_in_worklist' | 'no_export' | 'identity_pending'; count: number; text: string };
+
+export async function downtimeEndCheck(db: DowntimeDB): Promise<{ eventId: string | null; blockers: EndBlocker[]; notes: EndNote[] }> {
+  const ev = (await db.downtime_event.filter((e) => !e.ended_at).toArray())[0];
+  if (!ev) return { eventId: null, blockers: [{ kind: 'no_downtime', text: 'No downtime is open.' }], notes: [] };
+  const blockers: EndBlocker[] = [];
+  if (!ev.network_cleared_at) blockers.push({ kind: 'not_cleared', text: 'Clear the network (Back online) before ending.' });
+  const [work, entries, log, patients] = await Promise.all([db.worklist_item.toArray(), db.entry.toArray(), db.audit_log.toArray(), db.patient.toArray()]);
+  const open = work.filter((w) => !w.signed_off_at).length;
+  if (open > 0) blockers.push({ kind: 'worklist_open', count: open, text: `${open} worklist items are not signed off yet.` });
+  const notes: EndNote[] = [];
+  const drafts = entries.filter((e) => e.status === 'draft').length;
+  if (drafts) notes.push({ kind: 'drafts', count: drafts, text: `${drafts} draft${drafts === 1 ? '' : 's'} not checked by a nurse. A draft is not part of the record and is not in the FHIR file.` });
+  const listed = new Set(work.map((w) => w.entry_id));
+  const missing = entries.filter((e) => inDowntime(e, ev) && !listed.has(e.id)).length;
+  if (ev.network_cleared_at && missing) notes.push({ kind: 'not_in_worklist', count: missing, text: `${missing} confirmed record${missing === 1 ? '' : 's'} of this downtime not in the worklist yet. Press "Add new downtime records" on the worklist.` });
+  const made = log.some((r) => r.action === 'fhir_export' && r.time >= ev.declared_at);
+  if (!made) notes.push({ kind: 'no_export', count: 0, text: 'No FHIR file was made in this downtime.' });
+  const pending = patients.filter((p) => needsReconciliation(p)).length;
+  if (pending) notes.push({ kind: 'identity_pending', count: pending, text: `${pending} locally registered patient${pending === 1 ? '' : 's'} waiting for identity reconciliation by admissions.` });
+  return { eventId: ev.id, blockers, notes };
+}
+
 export async function endDowntime(db: DowntimeDB, clock: Clock, actor: Actor): Promise<void> {
   await requireAdmin(db, actor);
   const ev = (await db.downtime_event.filter((e) => !e.ended_at).toArray())[0];
-  if (!ev) throw new EntryWriteError('No downtime is open.');
-  if (!ev.network_cleared_at) throw new EntryWriteError('Clear the network (Back online) before ending.');
-  const open = await db.worklist_item.filter((w) => !w.signed_off_at).count();
-  if (open > 0) throw new EntryWriteError(`${open} worklist items are not signed off yet.`);
+  const { blockers } = await downtimeEndCheck(db);
+  if (!ev || blockers.length) throw new EntryWriteError(blockers[0]?.text ?? 'No downtime is open.');
   const now = clock.nowIso();
   const row = await audit(db, clock, actor, 'downtime_ended', `downtime_event/${ev.id}`, { ended_at: now }, { ended_at: null });
   await commit(db, row, () => db.downtime_event.update(ev.id, { ended_at: now }));

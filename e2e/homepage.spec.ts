@@ -7,7 +7,6 @@ import { unlockIfNeeded, unlockPractice } from './helpers';
  */
 const HOME = 'http://localhost:4173/';
 const landing = (page: Page) => page.getByRole('heading', { level: 1, name: /When the EHR goes down/ });
-const demo = (page: Page) => page.getByRole('main').getByRole('link', { name: /Launch Practice Demo/ }).first();
 
 /** Go to an address inside the running app (no page load, as with a link or the Back button). */
 const go = (page: Page, path: string) => page.evaluate((p) => { history.pushState({}, '', p); dispatchEvent(new PopStateEvent('popstate')); }, path);
@@ -71,14 +70,16 @@ test('visitor: section links stay on /, and reload and /landing show the same pa
   await expect(landing(page)).toBeVisible();
 });
 
-test('visitor, Launch Practice Demo, PIN, ward board; Back does not sign the nurse out', async ({ page }) => {
+test('visitor: the public page installs the app and opens nothing; sign-in, PIN, ward board; Back does not sign the nurse out', async ({ page }) => {
   await page.goto('/');
-  await demo(page).click();
+  await expect(page.getByRole('link', { name: /Launch Practice/ })).toHaveCount(0);
+  await expect(page.locator('.lp-actions').getByRole('button', { name: 'Install ClinBridge' })).toBeVisible();
+  await go(page, '/sign-in?demo=practice'); // local builds open the app by address (no install-first screen)
   await expect(page).toHaveURL(/\/sign-in\?demo=practice$/);
   await unlockIfNeeded(page);
   await page.goBack(); // not signed in yet: Back is the public page again
   await expect(landing(page)).toBeVisible();
-  await demo(page).click();
+  await go(page, '/sign-in?demo=practice');
   await unlockIfNeeded(page);
   await page.getByRole('button', { name: /Daniel Okafor/ }).click();
   await expect(page.getByRole('heading', { name: /Enter your PIN/ })).toBeVisible();
@@ -198,7 +199,7 @@ test('offline: / and /landing reload, Practice sign-in works, protected pages st
   await page.goto('/ward');
   await expect(page).toHaveURL(/\/sign-in$/);
   await page.goto('/');
-  await demo(page).click();
+  await go(page, '/sign-in?demo=practice');
   await unlockIfNeeded(page);
   await page.getByRole('button', { name: /Daniel Okafor/ }).click();
   await enterPin(page);

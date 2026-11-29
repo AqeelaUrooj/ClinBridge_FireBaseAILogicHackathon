@@ -3,7 +3,7 @@ import { isActiveStay, staysByPatient } from '../../lib/admission';
 import { afterPracticeReset } from '../../db/repos/admission';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useApp, useSession } from '../../state/app';
+import { isNurse, useApp, useSession } from '../../state/app';
 import { resetPractice } from '../../db/seed';
 import { clearPhotos } from '../../db/photos';
 import { verifyChain } from '../../db/audit';
@@ -12,6 +12,7 @@ import { MedIllustration } from '../../components/MedIllustration';
 import { ACTIVE_CLINICAL_POLICY as POLICY } from '../../config/clinicalPolicy';
 import { CLINICAL_WARNINGS } from '../../config/clinicalWarnings';
 import { Button, ButtonLink, Card, Dialog, EmptyState, Icon, PageTitle } from '../../components/ui';
+import { DRAFT_TYPE_LABEL } from '../../db/repos/drafts';
 
 /** Honest placeholder for a route that exists in ROUTES.md but is not built yet. No fake buttons. */
 export function NotBuilt({ title, phase }: { title: string; phase: string }) {
@@ -64,7 +65,13 @@ export function AddPage() {
 
 export function AlertsPage() {
   const { db } = useApp();
-  const drafts = useLiveQuery(() => db.entry.where('status').equals('draft').toArray(), [db]);
+  const { user } = useSession();
+  const nurse = isNurse(user);
+  const drafts = useLiveQuery(async () => {
+    const [rows, patients, staff] = await Promise.all([db.entry.where('status').equals('draft').toArray(), db.patient.toArray(), db.practitioner.toArray()]);
+    const pn = new Map(patients.map((p) => [p.id, `${p.given_name} ${p.family_name}`])), sn = new Map(staff.map((p) => [p.id, p.name]));
+    return rows.map((d) => ({ ...d, patientName: pn.get(d.patient_id) ?? d.patient_id, author: sn.get(d.performer_id) ?? null }));
+  }, [db]);
   // Critical lab results on current records (confirmed or draft), and active orders per patient.
   const ward = useLiveQuery(async () => {
     const stays = staysByPatient(await db.encounter.toArray());
@@ -123,10 +130,11 @@ export function AlertsPage() {
         {drafts === undefined ? <p role="status">Loading…</p> : drafts.length === 0 ? <EmptyState text="Nothing to check" /> : (
           <ul className="flex flex-col gap-space-sm">
             {drafts.map((d) => (
-              <li key={d.id}><ButtonLink variant="secondary" to={`/capture/${d.id}/confirm`}>Draft {d.type.replace('_', ' ')} · {d.care_time.slice(11, 16)}<Icon name="chevron_right" /></ButtonLink></li>
+              <li key={d.id}><ButtonLink variant="secondary" className="w-full !justify-between" to={nurse ? `/capture/${d.id}/confirm` : '/drafts'}><span>Draft {DRAFT_TYPE_LABEL[d.type].toLowerCase()} · {d.care_time.slice(11, 16)} · {d.patientName} · made by {d.author ?? 'unknown staff'}</span><Icon name="chevron_right" /></ButtonLink></li>
             ))}
           </ul>
         )}
+        {!!drafts?.length && <ButtonLink variant="secondary" className="mt-space-sm" to="/drafts"><Icon name="rate_review" />All pending drafts, with who made them</ButtonLink>}
 
       </Card>
     </>

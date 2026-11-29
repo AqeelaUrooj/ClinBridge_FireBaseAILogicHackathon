@@ -14,8 +14,8 @@ More pictures: [Screenshots](#screenshots).
 
 | | Get it | Source | Guide | Tests |
 |---|---|---|---|---|
-| **Web application** | [Launch the demo](https://clinbridge-hackathon.web.app) | [`src/`](src) | [Judge demo guide](docs/JUDGE_DEMO_GUIDE.md) | [Release report](docs/RELEASE_REPORT_2026-11-25.md), [first release](docs/RELEASE_REPORT_2026-11-24.md), [test report](TEST_REPORT.md) |
-| **Desktop application** (the web application, installed by Chrome or Edge) | **Install Desktop App** on the website | [`src/`](src) | [Installation](docs/JUDGE_DEMO_GUIDE.md#install-it-windows-laptop-chrome-or-edge) | [Offline tests](docs/PHYSICAL_OFFLINE_TESTS.md) |
+| **Web application** | [Website](https://clinbridge-hackathon.web.app) (install from there) | [`src/`](src) | [Judge demo guide](docs/JUDGE_DEMO_GUIDE.md) | [Release report](docs/RELEASE_REPORT_2026-11-25.md), [first release](docs/RELEASE_REPORT_2026-11-24.md), [test report](TEST_REPORT.md) |
+| **Desktop application** (the web application, installed by Chrome or Edge) | **Install ClinBridge Practice** on the website | [`src/`](src) | [Installation](docs/JUDGE_DEMO_GUIDE.md#install-it-windows-laptop-chrome-or-edge) | [Offline tests](docs/PHYSICAL_OFFLINE_TESTS.md) |
 | **Android application** (separate, Practice only, offline, no AI) | [APK 0.1.0](https://github.com/AqeelaUrooj/ClinBridge_FireBaseAILogicHackathon/releases/tag/android-v0.1.0) | [`mobile/`](mobile) | [Installation](mobile/docs/INSTALL_ANDROID.md) | [Test report](mobile/docs/TEST_REPORT_2026-11-25.md), [phone test](mobile/docs/PHYSICAL_ANDROID_RESULTS_2026-11-25.md) |
 
 Architecture: [web and hybrid AI](docs/AI_INTEGRATION.md) · [Android](mobile/docs/ARCHITECTURE_AND_DECISIONS.md). Firebase AI features are in the web application, not in the Android application.
@@ -98,7 +98,7 @@ npm ci
 npm run dev          # http://localhost:5173
 ```
 
-1. **Open and unlock:** the address shows the public page; press **Launch Practice Demo** (or open `/sign-in`). Then press **Use practice passphrase** (`practice only fake patients`; public on purpose, it protects only fake data). Real records get their own passphrase and recovery key at first-time setup.
+1. **Open and unlock:** the public page installs the app (**Install ClinBridge Practice**); open the installed app, or on a local build open `/sign-in`. Then press **Use practice passphrase** (`practice only fake patients`; public on purpose, it protects only fake data). Real records get their own passphrase and recovery key at first-time setup.
 2. **Sign in:** pick any person, PIN **2468** (Practice only). Nurses (RN) chart; Kim Ellis (Admin) runs downtime and recovery.
 3. **Try an outage:** as Admin → Downtime Management → **Start a practice outage**. Chart as a nurse. Then Admin → Downtime Management → tick the checks → **Clear network — Back online** → Recovery Gate & Worklist.
 

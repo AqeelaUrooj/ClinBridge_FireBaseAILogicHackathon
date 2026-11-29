@@ -37,7 +37,7 @@
 .lp-install-offline { display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 650; color: #2f4a60; }
 .lp-install-offline .material-symbols-outlined { font-size: 18px; }
 .lp-actions .material-symbols-outlined { font-size: 20px; }
-.lp-access { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; }
+.lp-access { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
 .lp-access article { background: #fff; border: 1px solid var(--line); border-radius: 6px; display: flex; flex-direction: column; align-items: flex-start; gap: 9px; padding: 18px; font-size: .86rem; color: #45474c; }
 .lp-access article > .material-symbols-outlined { background: #edeef0; padding: 7px; border-radius: 4px; color: var(--ink); }
 .lp-access article > img { width: 38px; height: 38px; }
@@ -236,3 +236,20 @@
   .lp-cta { padding-block: 63px; }
   .lp-cta h2 { max-width: 570px; margin-inline: auto; }
 }
+
+/* Install first (public demo, opened in a browser tab) */
+.lp-first { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
+.lp-first-card { width: min(620px, 100%); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 28px; display: grid; gap: 14px; font-size: .92rem; color: #45474c; }
+.lp-first-card h1 { color: var(--ink); font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.15; font-weight: 750; letter-spacing: -.036em; }
+.lp-first-card h2 { color: var(--ink); font-size: 1rem; }
+.lp-first-card > .lp-button { justify-self: start; }
+.lp-first-card .lp-install-offline { justify-content: flex-start; }
+.lp-first-note { background: var(--tint); border-radius: 4px; padding: 12px 14px; display: grid; gap: 4px; }
+.lp-first-safety { display: flex; align-items: center; gap: 8px; font-weight: 650; color: #5c400c; background: #fdf3df; border: 1px solid #ecd29a; border-radius: 4px; padding: 8px 12px; }
+.lp-first-more summary { list-style: none; cursor: pointer; font-weight: 650; color: #24506b; min-height: 44px; display: flex; align-items: center; gap: 6px; }
+.lp-first-more summary::-webkit-details-marker { display: none; }
+.lp-first-more[open] summary .material-symbols-outlined { transform: rotate(180deg); }
+.lp-first-more p { margin: 4px 0 10px; }
+.lp-first-back { color: #24506b; text-decoration: underline; text-underline-offset: 2px; justify-self: start; padding-block: 6px; }
+@media (max-width: 480px) { .lp-first-card { padding: 20px 16px; } .lp-first-card > .lp-button { justify-self: stretch; } }
+.lp-install-help a { color: #24506b; text-decoration: underline; text-underline-offset: 2px; font-weight: 650; }
