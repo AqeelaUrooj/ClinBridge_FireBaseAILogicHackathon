@@ -138,7 +138,8 @@ class Go {
 
   // Entry
   static void opening(BuildContext c) => _root(c, 'opening', Need.none, (_) => const OpeningScreen());
-  static void vault(BuildContext c) => _push<void>(c, 'vault', Need.none, (_) => const VaultScreen());
+  /// Replaces the splash: Android back leaves the app instead of returning to it.
+  static void vault(BuildContext c) => _root(c, 'vault', Need.none, (_) => const VaultScreen());
 
   /// Vault unlocked: choose a person (removes everything before it).
   static void staff(BuildContext c) => _root(c, 'staff', Need.none, (_) => const SelectStaffScreen());

@@ -103,12 +103,13 @@ Future<bool> back(WidgetTester t) async {
 
 Future<void> pin(WidgetTester t, String digits) async {
   for (final d in digits.split('')) {
-    final f = find.widgetWithText(Tap, d);
-    await t.ensureVisible(f.first);
-    await t.tap(f.first);
+    final f = find.byKey(ValueKey('pin-key-$d'));
+    await t.ensureVisible(f);
+    await t.tap(f);
     await t.pump(const Duration(milliseconds: 30));
   }
-  await settle(t);
+  // The fourth digit signs in by itself: wait for the PIN check.
+  await work(t, 80);
 }
 
 Future<void> cosignPin(WidgetTester t, String digits) async {
@@ -138,8 +139,8 @@ Future<Harness> firstLaunch(WidgetTester t, {double width = 390, double height =
   expect(find.byType(OpeningScreen), findsOneWidget);
   await real(t, () => h.app.boot());
   await settle(t);
-  await press(t, 'Get started');
-  expect(find.byType(VaultScreen), findsOneWidget);
+  // The splash goes on by itself as soon as the phone is checked.
+  await until(t, find.byType(VaultScreen));
   await press(t, 'Create encrypted Practice store');
   await until(t, find.byType(SelectStaffScreen));
   return h;
@@ -154,7 +155,6 @@ Future<void> choose(WidgetTester t, String who) async {
 Future<void> signIn(WidgetTester t, String who) async {
   await choose(t, who);
   await pin(t, '2468');
-  await press(t, 'Sign in to 4 West');
   await until(t, who == ellis ? find.byType(ReadinessScreen) : find.byType(WardScreen));
 }
 
@@ -287,11 +287,9 @@ void main() {
     final h = await firstLaunch(t);
     await choose(t, okafor);
     await pin(t, '1357');
-    await press(t, 'Sign in to 4 West', wait: true);
     expect(find.textContaining('Wrong PIN'), findsOneWidget);
     expect(h.app.user, isNull);
     await pin(t, '2468');
-    await press(t, 'Sign in to 4 West');
     await until(t, find.byType(WardScreen));
     expect(h.app.user!.id, 'pr-okafor');
     final before = h.app.store.count('entry');
@@ -324,7 +322,7 @@ void main() {
     await pumpPhone(t, h2);
     await real(t, () => h2.app.boot());
     await settle(t);
-    await press(t, 'Get started');
+    await until(t, find.byType(VaultScreen));
     await press(t, 'Use practice passphrase');
     await press(t, 'Unlock records');
     await until(t, find.byType(SelectStaffScreen));
@@ -962,7 +960,7 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await settle(t);
     expect(h.app.covered, isTrue);
-    expect(find.text('ClinBridge Practice'), findsWidgets);
+    expect(find.text('ClinBridge'), findsWidgets);
     final hit = HitTestResult();
     WidgetsBinding.instance.hitTestInView(hit, t.getCenter(find.byKey(const ValueKey('nav-add'))), t.view.viewId);
     expect(hit.path.any((e) => e.target == t.renderObject(find.byKey(const ValueKey('nav-add')))), isFalse, reason: 'nothing under the cover can be touched');
@@ -989,11 +987,10 @@ void main() {
     await press(t, sem('More'));
     await press(t, RegExp('^Lock encrypted records'));
     await press(t, 'Lock records');
-    await until(t, find.byType(OpeningScreen));
+    await until(t, find.byType(VaultScreen));
     expect(h.app.vaultStatus, VaultStatus.locked);
     expect(await back(t), isTrue);
-    expect(find.byType(OpeningScreen), findsOneWidget);
-    await press(t, 'Get started');
+    expect(find.byType(VaultScreen), findsOneWidget);
     await press(t, 'Use practice passphrase');
     await press(t, 'Unlock records');
     await until(t, find.byType(SelectStaffScreen));

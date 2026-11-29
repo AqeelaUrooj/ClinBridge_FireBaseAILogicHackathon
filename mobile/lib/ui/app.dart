@@ -74,7 +74,7 @@ class _ClinBridgeAppState extends State<ClinBridgeApp> {
         child: MaterialApp(
           navigatorKey: nav,
           debugShowCheckedModeBanner: false,
-          title: 'ClinBridge Practice',
+          title: 'ClinBridge',
           theme: ThemeData(
             useMaterial3: true,
             fontFamily: 'Inter',
@@ -100,6 +100,6 @@ class _Cover extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ColoredBox(
         color: C.primaryContainer,
-        child: Center(child: Text('ClinBridge Practice', style: T.headlineMd.c(C.onPrimary))),
+        child: Center(child: Text('ClinBridge', style: T.headlineMd.c(C.onPrimary))),
       );
 }

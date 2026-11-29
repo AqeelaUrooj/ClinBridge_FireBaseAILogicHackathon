@@ -35,7 +35,7 @@ Finder labelled(String text) => find.byWidgetPredicate((w) => w is Semantics && 
 
 Future<void> pin(WidgetTester t, String digits) async {
   for (final d in digits.split('')) {
-    final f = find.widgetWithText(Tap, d);
+    final f = find.byKey(ValueKey('pin-key-$d'));
     await t.ensureVisible(f);
     await t.tap(f);
     await t.pump();
@@ -73,13 +73,18 @@ void main() {
     final h = Harness.make();
     addTearDown(h.dispose);
     await pumpPhone(t, h);
+    // Splash: logo, name, tagline, Practice. It waits only for the check of the phone.
     expect(find.byType(OpeningScreen), findsOneWidget);
-    expect(btn(t, 'Get started').onTap, isNull, reason: 'disabled while the phone is checked');
+    expect(find.text('ClinBridge'), findsOneWidget);
+    expect(find.text('Care continues.'), findsOneWidget);
+    expect(find.text('PRACTICE'), findsOneWidget);
+    expect(find.byType(Btn), findsNothing);
     await real(t, () => h.app.boot());
     await settle(t);
     expect(h.app.vaultStatus, VaultStatus.none);
-    await press(t, 'Get started');
+    // First-time setup holds the prototype facts.
     expect(find.byType(VaultScreen), findsOneWidget);
+    expect(find.text('Prototype. Fictional patients only. Never enter real patient details.'), findsOneWidget);
     expect(find.text(kPracticePassphrase), findsOneWidget);
     await press(t, 'Create encrypted Practice store');
     expect(find.byType(SelectStaffScreen), findsOneWidget);
@@ -95,7 +100,7 @@ void main() {
     expect(find.byType(PinScreen), findsOneWidget);
     expect(dots(t), 0);
     await pin(t, '2468');
-    await press(t, 'Sign in to 4 West');
+    await work(t);
     expect(find.byType(WardScreen), findsOneWidget);
     expect(h.app.user!.id, 'pr-alvarez');
     expect(audits(h, 'staff_signed_in').single['entity'], 'practitioner/pr-alvarez');
@@ -103,22 +108,19 @@ void main() {
     await done(t, h);
   });
 
-  visual('opening page: where Get started goes', (t) async {
+  visual('splash goes on by itself, with no added wait', (t) async {
     final h = await real(t, () => designHarness());
     addTearDown(h.dispose);
     await pumpPhone(t, h);
-    await press(t, 'Get started');
     expect(find.byType(SelectStaffScreen), findsOneWidget);
     await real(t, () => h.signIn('s-sj'));
     await pumpPhone(t, h);
-    await press(t, 'Get started');
     expect(find.byType(WardScreen), findsOneWidget);
     h.app.saved();
     h.app.lockVault();
     await settle(t);
-    expect(find.byType(OpeningScreen), findsOneWidget);
-    await press(t, 'Get started');
     expect(find.byType(VaultScreen), findsOneWidget);
+    expect(find.byType(OpeningScreen), findsNothing, reason: 'the splash is not kept behind the vault page');
     await done(t, h);
   });
 
@@ -151,13 +153,10 @@ void main() {
     final h2 = h.restart();
     await real(t, () => h2.app.boot());
     await pumpPhone(t, h2);
-    await press(t, 'Get started');
     expect(find.text(h2.app.vaultProblem!), findsOneWidget);
-    expect(find.text('This app changed nothing and deleted nothing.'), findsOneWidget);
+    expect(find.text('Nothing was changed or deleted.'), findsOneWidget);
     expect(find.textContaining('eset'), findsNothing);
-    expect(find.byType(Btn), findsOneWidget);
-    await press(t, 'Back to opening page');
-    expect(find.byType(OpeningScreen), findsOneWidget);
+    expect(find.byType(Btn), findsNothing, reason: 'no action can change the records');
     expect(File('${h.dir.path}/practice.db').readAsBytesSync().length, before);
     await done(t, h2);
   });
@@ -175,34 +174,29 @@ void main() {
     expect(find.text('No clinicians matched'), findsOneWidget);
     await press(t, labelled('Clear filter'));
     expect(find.text('David Chen, RN'), findsOneWidget);
-    // Hardware key: not supported, says so, changes nothing.
-    await press(t, find.byType(Unavailable));
-    expect(find.text('Hardware keys are not supported. Choose your name and use your PIN.'), findsOneWidget);
     await done(t, h);
   });
 
-  visual('PIN pad: empty start, four digits needed, clear, delete, wrong PIN, right PIN', (t) async {
+  visual('PIN pad: empty start, clear, delete, wrong PIN, right PIN', (t) async {
     final h = await real(t, () => designHarness());
     addTearDown(h.dispose);
     await pumpPhone(t, h, home: const PinScreen(staffId: 's-sj'));
     expect(dots(t), 0);
-    expect(btn(t, 'Sign in to Ward 4B').onTap, isNull);
     await pin(t, '135');
     expect(dots(t), 3);
-    expect(btn(t, 'Sign in to Ward 4B').onTap, isNull);
+    expect(h.app.user, isNull);
     await press(t, labelled('Delete last digit'));
     expect(dots(t), 2);
     await press(t, labelled('Clear'));
     expect(dots(t), 0);
-    await pin(t, '13579');
-    expect(dots(t), 4, reason: 'a fifth digit is ignored');
-    await press(t, 'Sign in to Ward 4B');
+    await pin(t, '1357');
+    await work(t);
     expect(find.text('Wrong PIN · 4 tries left'), findsOneWidget);
     expect(dots(t), 0);
     expect(h.app.user, isNull);
     expect(audits(h, 'staff_pin_wrong'), hasLength(1));
     await pin(t, '2468');
-    await press(t, 'Sign in to Ward 4B');
+    await work(t);
     expect(h.app.user!.id, 's-sj');
     expect(find.byType(WardScreen), findsOneWidget);
     await done(t, h);
@@ -214,7 +208,7 @@ void main() {
     await pumpPhone(t, h, home: const PinScreen(staffId: 'pr-okafor'));
     for (var i = 0; i < 5; i++) {
       await pin(t, '1111');
-      await press(t, 'Sign in to 4 West');
+      await work(t);
     }
     expect(find.text('Too many wrong tries. Locked for 01:00'), findsOneWidget);
     expect(audits(h, 'staff_pin_lockout'), hasLength(1));
@@ -229,7 +223,6 @@ void main() {
     final h2 = h.restart();
     await real(t, () => h2.app.boot());
     await pumpPhone(t, h2);
-    await press(t, 'Get started');
     await press(t, 'Use practice passphrase');
     await press(t, 'Unlock records');
     await press(t, 'Daniel Okafor, RN');
@@ -245,7 +238,7 @@ void main() {
     await t.pump();
     expect(find.text('Enter digit 1 of 4'), findsOneWidget);
     await pin(t, '2468');
-    await press(t, 'Sign in to 4 West');
+    await work(t);
     expect(h2.app.user!.id, 'pr-okafor');
     expect(find.byType(WardScreen), findsOneWidget);
     await done(t, h2);
@@ -258,8 +251,9 @@ void main() {
     await pumpPhone(t, h, home: const PinScreen(staffId: 'pr-nguyen'));
     expect(find.text('This account is switched off.'), findsOneWidget);
     await pin(t, '2468');
+    await work(t);
     expect(dots(t), 0);
-    expect(btn(t, 'Sign in to 4 West').onTap, isNull);
+    expect(h.app.user, isNull);
     await done(t, h);
   });
 
@@ -419,7 +413,7 @@ void main() {
     expect(h.app.verifiedPatientId, isNull);
     expect(() => h.app.ctx(), throwsA(isA<NotAllowedError>()));
     await pin(t, '2468');
-    await press(t, 'Sign in to Ward 4B');
+    await work(t);
     expect(find.byType(WardScreen), findsOneWidget);
     await press(t, find.textContaining('Arthur Pendelton'));
     expect(find.byType(VerifyPatientScreen), findsOneWidget);
@@ -437,7 +431,7 @@ void main() {
     expect(t.widget<PinScreen>(find.byType(PinScreen)).staffId, 's-dc');
     expect(find.text('Enter digit 1 of 4'), findsOneWidget);
     await pin(t, '2468');
-    await press(t, 'Sign in to Ward 4B');
+    await work(t);
     expect(h.app.user!.id, 's-dc');
     expect(find.byType(WardScreen), findsOneWidget);
     expect(h.app.verifiedPatientId, isNull);
@@ -454,7 +448,7 @@ void main() {
     await press(t, 'Kim Ellis');
     await press(t, 'Continue with Kim Ellis');
     await pin(t, '2468');
-    await press(t, 'Sign in to Ward 4B');
+    await work(t);
     expect(h.app.user!.isAdmin, isTrue);
     expect(find.byType(WardScreen), findsNothing);
     Go.ward(ctxOf(t));
