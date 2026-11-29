@@ -6,10 +6,13 @@ import { chromium, expect, type BrowserContext, type Page } from '@playwright/te
 import { unlockIfNeeded } from '../e2e/helpers';
 
 /**
- * The judge build on a small server of its own, so a test can really take the website away (stop it) or put a newer
+ * A public website build on a small server of its own, so a test can really take the website away (stop it) or put a newer
  * version there. It follows firebase.json: the same headers, unknown addresses open the app, a missing asset is a 404.
  */
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+/** Which public build these tests run on: dist-judge (Practice-only fallback) or dist-release (unified ClinBridge). */
+export const BUILD = process.env.SITE_BUILD ?? 'dist-judge';
+export const RELEASE = BUILD === 'dist-release';
 const hosting = (JSON.parse(readFileSync('firebase.json', 'utf8')) as { hosting: { headers: { source: string; headers: { key: string; value: string }[] }[] } }).hosting;
 
 export class Site {
@@ -19,7 +22,7 @@ export class Site {
   /** Return true to break the connection instead of sending the file. */
   broken: (path: string) => boolean = () => false;
 
-  constructor() { cpSync('dist-judge', this.dir, { recursive: true }); }
+  constructor() { cpSync(BUILD, this.dir, { recursive: true }); }
   get url() { return `http://localhost:${this.port}`; }
 
   async start() {

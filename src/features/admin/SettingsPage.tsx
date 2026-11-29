@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { releaseLabel } from '../../lib/release';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AUTO_LOCK_MS, useApp, useSession } from '../../state/app';
 import { ACTIVE_CLINICAL_POLICY as POLICY } from '../../config/clinicalPolicy';
@@ -40,6 +41,8 @@ export function SettingsPage() {
         badges={<><Badge icon="lock">Read only</Badge><Badge tone="amber" icon="science">Prototype, for fake patients only</Badge></>}
         text={`${POLICY.note} They are read only here; a hospital-approved policy will replace them.`}
         actions={<><ButtonLink variant="secondary" to="/admin"><Icon name="monitor_heart" />Check this laptop</ButtonLink><Button variant="secondary" onClick={save}><Icon name="download" />Save settings (JSON)</Button><Button variant="secondary" onClick={() => window.print()}><Icon name="print" />Print</Button></>} />
+
+      <p data-testid="release" className="font-body-sm text-body-sm text-secondary">Running {releaseLabel()}</p>
 
       <div role="group" aria-label="Settings group" className="flex flex-wrap gap-1 print:hidden">
         {TABS.map((t) => <button key={t.v} type="button" aria-pressed={tab === t.v} onClick={() => setTab(t.v)} className={`min-h-11 px-3 rounded-lg font-body-md text-body-md font-semibold flex items-center gap-2 ${tab === t.v ? 'bg-primary text-on-primary' : 'bg-surface-container-lowest border border-card-border text-on-surface-variant hover:bg-surface-container'}`}><Icon name={t.icon} className="text-[20px]" />{t.label}</button>)}

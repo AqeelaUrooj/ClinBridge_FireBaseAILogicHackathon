@@ -6,18 +6,18 @@ ClinBridge keeps nursing documentation going when the hospital's EHR is down. Th
 
 **https://clinbridge-hackathon.web.app** (released and tested on 24 Nov 2026: [RELEASE_REPORT_2026-11-24.md](RELEASE_REPORT_2026-11-24.md); current version 25 Nov 2026: [RELEASE_REPORT_2026-11-25.md](RELEASE_REPORT_2026-11-25.md))
 
-Or on your own computer: `npm ci`, `npm run build:judge`, `npm run preview:judge`, then open http://localhost:4175.
+Or on your own computer: `npm ci`, `npm run build:release`, `npm run preview:release`, then open http://localhost:4177.
 
 ## Install it (Windows laptop, Chrome or Edge)
 
 1. Open the website. Wait for **"Saved in this browser. It now opens without internet."** (about 6 MB, once).
-2. Click **Install ClinBridge Practice** and answer your browser's question.
+2. Click **Install ClinBridge** and answer your browser's question.
    If no question appears: Chrome: install icon in the address bar, or ⋮ → Cast, save and share → Install page as app. Edge: "App available" in the address bar, or … → Apps → Install this site as an app.
-3. **ClinBridge Practice** opens in its own window and is in the Start menu.
+3. **ClinBridge** opens in its own window at the sign-in and is in the Start menu. Choose **Practice** (fictional patients).
 
-It is a web app that your browser installs. There is no `.exe`. The public page has no "launch in the browser" button: install first, then open **ClinBridge Practice** from the Start menu (it starts at the sign-in).
+It is a web app that your browser installs. There is no `.exe`. The public page has no "launch in the browser" button: install first, then open **ClinBridge** from the Start menu (it starts at the sign-in).
 
-If you open an app address such as `/sign-in` in a normal browser tab, ClinBridge shows **Use ClinBridge Practice as an installed app** with the install button, how to open an app that is already installed, and the browser's own steps. Cannot install (Firefox, a managed laptop, a private window)? Open **Cannot install on this computer?** and choose **Continue in this browser tab**: the same Practice app, remembered by that browser. This screen only guides; it is not a security boundary. Local builds and the installed app are the same application: [PRACTICE_PARITY.md](PRACTICE_PARITY.md).
+If you open an app address such as `/sign-in` in a normal browser tab, ClinBridge shows **Use ClinBridge as an installed app** with the install button, how to open an app that is already installed, and the browser's own steps. Cannot install (Firefox, a managed laptop, a private window)? Open **Cannot install on this computer?** and choose **Continue in this browser tab**: the same Practice app, remembered by that browser. This screen only guides; it is not a security boundary. Local builds and the installed app are the same application: [PRACTICE_PARITY.md](PRACTICE_PARITY.md).
 
 ## Practice access
 
@@ -40,7 +40,7 @@ Nurses chart. The admin declares the outage, clears the network and runs the rec
 
 ## Recommended demo (about 6 minutes)
 
-1. Open the landing page and **Install ClinBridge Practice**. Open ClinBridge Practice from the Start menu.
+1. Open the landing page and **Install ClinBridge**. Open ClinBridge from the Start menu and keep **Practice** selected.
 2. Sign in as **Daniel Okafor**. Open two patients from the ward board.
 3. Lock → Switch user → **Kim Ellis** → Downtime Management → **Start a practice outage**. The banner says SYSTEM DOWN. This is a *simulated EHR outage*.
 4. **Switch the laptop's Wi-Fi off.** This is the *real* loss of network. Close the ClinBridge window and open it again from the Start menu. Unlock and sign in as Daniel Okafor.
@@ -72,14 +72,14 @@ Optional, only while Back online and when cloud AI is set up for this site: More
 | No install option | It may already be installed (Start menu). Incognito or Guest windows cannot install. Use Chrome or Edge |
 | The first start was cut off (window closed, power) | Open it again → **Use practice passphrase**. The fictional records are completed by themselves |
 | "Unlock records on this laptop" | Normal after every reload, restart or visit to the public page. **Use practice passphrase** |
-| "A newer version of ClinBridge is ready" | Close every ClinBridge window and tab, then open it again. Records stay |
+| "A newer version of ClinBridge is ready" | Press **Update now** (works when nobody is signed in in any ClinBridge window), or close every ClinBridge window and tab, then open it again. Records stay. The sign-in screen shows the running release, for example `ClinBridge 0.1.0 · 1a2b3c4 · built 2026-11-29` |
 | Start again with clean fictional data | More → **Reset practice** |
 | "Storage could not open" | Leave private mode or allow site data for this address, then reload |
 | Remove it | Start menu → right-click → Uninstall (or ⋮ in the app window). The records stay in the browser until you clear this site's data |
 
 ## Public demo and a hospital: what is different
 
-The website is a special build (`npm run build:judge`). It opens Practice only: the database layer refuses Real records, the first-time setup for Real records is not in the code, and an old preference for Real records is ignored.
+The website publishes the unified ClinBridge (`npm run build:release`): Practice, and the original Real records setup as an **unvalidated prototype**. Real records starts with a prototype notice and a tick, shows a prototype banner, and never uses cloud AI on the website. Use made-up data only. See [REAL_RECORDS_PROTOTYPE.md](REAL_RECORDS_PROTOTYPE.md). A Practice-only build still exists as a fallback (`npm run build:judge`: the database layer refuses Real records and the setup is not in the code).
 
 This is **not a security boundary**. The source code is public, and everything in a web page runs on the visitor's own computer. It only keeps visitors of this website from entering real patients by mistake. What protects people here is that there are no real patients, no server that receives records, and an address of its own.
 

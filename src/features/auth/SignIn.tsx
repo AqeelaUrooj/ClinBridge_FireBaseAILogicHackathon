@@ -5,7 +5,8 @@ import type { Practitioner } from '../../db/schema';
 import { verifyPin } from '../../lib/crypto';
 import { AUTO_LOCK_MS, useApp, useSession } from '../../state/app';
 import { PRACTICE_PIN } from '../../db/seed';
-import { PUBLIC_DEMO } from '../../config/publicDemo';
+import { HOSTED, PUBLIC_DEMO, PUBLIC_RELEASE } from '../../config/publicDemo';
+import { releaseLabel } from '../../lib/release';
 import { useOfflineReady } from '../../lib/offlineCopy';
 import { PHASE_LABEL } from '../../lib/phase';
 import { dateTimeLabel, hm, sinceText } from '../../lib/time';
@@ -109,6 +110,18 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 /** Public demo only: what this is, and whether it can be used without internet yet. */
+/** The unified public website: what this prototype is, and whether the app is saved for offline use. */
+function PrototypeNote() {
+  const offline = useOfflineReady();
+  return (
+    <div role="note" aria-label="About this prototype" className={`${BOX} flex flex-col gap-1 font-body-md text-body-md text-on-surface-variant`}>
+      <p className="font-bold text-primary">Prototype. Demonstrations use Practice with fictional patients.</p>
+      <p>Real records is an unvalidated prototype setup: not approved for real patient information. Never type real patient details here.</p>
+      <p role="status" className="flex items-center gap-1"><Icon name={offline ? 'offline_pin' : 'downloading'} className="text-[18px]" />{offline ? 'Saved in this browser. It now opens without internet.' : 'Saving the app for offline use. Stay online until this is done.'}</p>
+    </div>
+  );
+}
+
 function DemoNote() {
   const offline = useOfflineReady();
   return (
@@ -171,13 +184,15 @@ export function SignIn() {
                   <button key={d} role="radio" aria-checked={dataset === d} onClick={() => { choose(null); setDataset(d); }}
                     className={`min-h-14 rounded-lg border px-3 text-left ${dataset === d ? 'border-primary bg-surface-container-low' : 'border-card-border bg-surface-container-lowest'}`}>
                     <span className="block font-headline-sm text-headline-sm text-primary">{d === 'practice' ? 'Practice' : 'Real records'}</span>
-                    <span className="block font-body-sm text-body-sm text-secondary">{d === 'practice' ? 'Fake patients for training' : 'This ward’s patient list'}</span>
+                    <span className="block font-body-sm text-body-sm text-secondary">{d === 'practice' ? 'Fake patients for training' : HOSTED ? 'Prototype setup, not validated' : 'This ward’s patient list'}</span>
                   </button>
                 ))}
               </div>
             </div>}
+            {PUBLIC_RELEASE && <PrototypeNote />}
             <p className={`${BOX} flex items-start gap-space-sm font-body-md text-body-md text-on-surface-variant mt-auto`}><Icon name="verified_user" />Your own PIN opens your session. What you save is kept on this laptop under your name.</p>
             {bootError && <p role="alert" className="text-error font-semibold">Could not open the records: {bootError}</p>}
+            <p data-testid="release" className="font-body-sm text-body-sm text-slate-muted">{releaseLabel()}</p>
           </section>
 
           <section className="min-w-0 bg-surface-container-lowest rounded-xl border border-card-border shadow-sm p-space-lg flex flex-col gap-space-md order-1 lg:order-2" aria-labelledby="signin-title">

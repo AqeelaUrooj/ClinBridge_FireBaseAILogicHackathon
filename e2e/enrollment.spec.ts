@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { passPrototypeNotice } from './helpers';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +17,7 @@ async function openSetup(page: Page) {
   await page.getByRole('radio', { name: /Real records/ }).click();
   await page.getByRole('button', { name: 'Open first-time setup' }).click();
   await expect(page.getByRole('heading', { name: 'First-time setup' })).toBeVisible();
+  await passPrototypeNotice(page);
 }
 async function confirmCode(page: Page, button: string) {
   const code = (await page.getByTestId('recovery-code').textContent())!.trim();

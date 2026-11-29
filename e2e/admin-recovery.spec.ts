@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { unlockIfNeeded, unlockPractice } from './helpers';
+import { unlockIfNeeded, unlockPractice, passPrototypeNotice } from './helpers';
 
 async function signIn(page: Page, who: RegExp) {
   await page.goto('/sign-in');
@@ -77,6 +77,7 @@ test('first-time setup is reachable before anyone exists and only for Real recor
   await page.getByRole('radio', { name: /Real records/ }).click();
   await page.getByRole('button', { name: 'Open first-time setup' }).click();
   await expect(page.getByRole('heading', { name: 'First-time setup' })).toBeVisible();
+  await passPrototypeNotice(page);
   await page.getByLabel('Admin name').fill('Test Admin');
   await page.getByLabel('Initials').fill('TA');
   await page.getByLabel('4-digit PIN').fill('8642');

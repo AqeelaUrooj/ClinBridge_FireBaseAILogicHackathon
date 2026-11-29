@@ -3,6 +3,8 @@ dist
 dist-e2e-ai
 dist-judge
 dist-judge-ai
+dist-release
+dist-release-ai
 .firebase
 .firebaserc
 firebase-debug.log

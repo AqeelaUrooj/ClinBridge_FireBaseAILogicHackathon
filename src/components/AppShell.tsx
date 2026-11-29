@@ -1,4 +1,4 @@
-import { PUBLIC_DEMO } from '../config/publicDemo';
+import { HOSTED } from '../config/publicDemo';
 import { useEffect, useRef, useState, type Ref, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -66,7 +66,12 @@ export function ModeBanner({ onMenu, menuOpen, menuRef }: { menuRef?: Ref<HTMLBu
       </div>
       {dataset === 'practice' && (
         <div className="h-6 flex items-center gap-space-sm px-space-md font-label-uppercase text-[10px] tracking-wider text-white" style={{ background: 'repeating-linear-gradient(135deg,#4a6078 0 14px,#3e5468 14px 28px)' }}>
-          <Icon name="school" className="text-[14px]" />PRACTICE · FAKE PATIENTS ONLY · NOT A CLINICAL RECORD{PUBLIC_DEMO && <span className="hidden md:inline">· PUBLIC DEMO: NEVER ENTER REAL PATIENT DETAILS</span>}
+          <Icon name="school" className="text-[14px]" />PRACTICE · FAKE PATIENTS ONLY · NOT A CLINICAL RECORD{HOSTED && <span className="hidden md:inline">· PUBLIC DEMO: NEVER ENTER REAL PATIENT DETAILS</span>}
+        </div>
+      )}
+      {dataset === 'live' && (
+        <div role="note" aria-label="Prototype" className="min-h-6 flex items-center gap-space-sm px-space-md font-label-uppercase text-[10px] tracking-wider bg-downtime-amber-bg text-[#5c400c] border-b border-downtime-amber-border">
+          <Icon name="science" className="text-[14px]" />PROTOTYPE · REAL RECORDS MODE IS NOT VALIDATED · NOT APPROVED FOR REAL PATIENT INFORMATION
         </div>
       )}
       {vault === 'plain-data' && (

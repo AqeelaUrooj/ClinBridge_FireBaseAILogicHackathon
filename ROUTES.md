@@ -84,7 +84,7 @@ Nurses never see admin links, and `/admin/*` refuses non-admins ("Admins only.")
 
 ## Public homepage
 
-`/` (for visitors) and `/landing` render the same `LandingPage` outside the clinical providers: no vault, no database, no patient, no clinical code. Its buttons install the app (**Install ClinBridge Practice**, the browser's own install dialog, or its instructions); nothing on it opens the app in the browser tab. Inside the installed app's window the same button reads **Open ClinBridge Practice** and goes to `/sign-in`.
+`/` (for visitors) and `/landing` render the same `LandingPage` outside the clinical providers: no vault, no database, no patient, no clinical code. Its buttons install the app (**Install ClinBridge**, the browser's own install dialog, or its instructions); nothing on it opens the app in the browser tab. Inside the installed app's window the same button reads **Open ClinBridge** and goes to `/sign-in`.
 
 | Visitor state | Opening `/` |
 |---|---|
@@ -98,4 +98,6 @@ Nurses never see admin links, and `/admin/*` refuses non-admins ("Admins only.")
 - The installed app opens at `/sign-in`, as before (`start_url` in `vite.config.ts`; `id: '/'` keeps it the same installed app).
 - Leaving the clinical app for `/` or `/landing` locks the encrypted records: the key is dropped, running cloud requests stop, and coming back asks for the unlock and the PIN.
 - Every build: the landing page has the product access section (desktop, Android) and View Project on GitHub. `/sign-in?demo=practice` always opens Practice. On a laptop with Real records, staff open `/sign-in` (or the installed app).
-- Public judge website (`npm run build:judge`): `/setup` goes to `/sign-in`; only Practice exists. An app address opened in a normal browser tab (not the installed window) shows the install-first screen (`src/features/landing/InstallFirst.tsx`) at the same address, without a redirect; **Continue in this browser tab** is remembered by that browser (`localStorage` `clinbridge.useInBrowserTab`). Local builds have no install-first screen. See docs/JUDGE_DEMO_GUIDE.md.
+- In the installed app's own window `/` is never the public page: it goes to `/sign-in` (also when Chrome moved the tab the app was installed from, at `/`, into the new window). `/landing` still shows the public page.
+- Public website (`npm run build:release`, Firebase Hosting): the unified app, with Practice and the Real records prototype setup (prototype notice first, no cloud AI for Real records; docs/REAL_RECORDS_PROTOTYPE.md).
+- Practice-only fallback (`npm run build:judge`): `/setup` goes to `/sign-in`; only Practice exists. An app address opened in a normal browser tab (not the installed window) shows the install-first screen (`src/features/landing/InstallFirst.tsx`) at the same address, without a redirect; **Continue in this browser tab** is remembered by that browser (`localStorage` `clinbridge.useInBrowserTab`). Local builds have no install-first screen. See docs/JUDGE_DEMO_GUIDE.md.

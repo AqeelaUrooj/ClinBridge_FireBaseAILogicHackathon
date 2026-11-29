@@ -7,7 +7,7 @@ import { FRONT_DETAIL, SHAPES, SILHOUETTE } from '../body/anatomy';
 import bedside from './assets/bedside.jpg';
 import tablet from './assets/tablet.jpg';
 import handover from './assets/handover.jpg';
-import { PUBLIC_DEMO } from '../../config/publicDemo';
+import { HOSTED } from '../../config/publicDemo';
 import { REPOSITORY as repository } from '../../config/androidRelease';
 import { InstallCta, InstallPractice } from './InstallPractice';
 import { ProductAccess } from './ProductAccess';
@@ -55,8 +55,8 @@ const questions = [
   ['Does ClinBridge synchronize directly with a hospital EHR?', 'No. The recovery workflow produces a downloadable FHIR R4 Bundle file for downstream review.'],
   ['Can laptops synchronize directly with each other?', 'No. Each laptop maintains its own local vault. Peer-to-peer replication is outside the prototype.'],
   ['How are corrections and audit history managed?', 'A correction records a reason and a new version. The earlier version remains in the history, and audit entries are linked in a hash chain.'],
-  ['Can I try it with fictional patients?', 'Yes. Install ClinBridge Practice, open it from the Start menu, unlock the Practice records, select a Practice staff member and use the Practice PIN shown on the sign-in screen.'],
-  ['Is ClinBridge approved for real patient care?', 'No. ClinBridge is a demonstration prototype for fictional Practice records.'],
+  ['Can I try it with fictional patients?', 'Yes. Install ClinBridge, open it from the Start menu, choose Practice, unlock the Practice records, select a Practice staff member and use the Practice PIN shown on the sign-in screen.'],
+  ['Is ClinBridge approved for real patient care?', 'No. ClinBridge is a prototype. Practice mode uses fictional patients. The Real records setup is an unvalidated prototype: it is not approved by a hospital, not certified, and not for real patient information.'],
   ['How does paper backup work?', 'Select the forms, review the patient identifiers, then open the browser print dialog. The packet builder can prepare sheets for multiple patients.'],
 ];
 
@@ -192,7 +192,7 @@ export function LandingPage() {
         </div></section>
         <section className="lp-tint lp-trust"><div className="lp-wrap lp-trust-grid">
           <article><Icon name="science" /><div><h3>What Practice demonstrates</h3><p>Verify a fictional patient, chart offline, review saved history and prepare a paper packet or FHIR export.</p></div></article>
-          <article><Icon name="info" /><div><h3>Prototype scope</h3><p>ClinBridge is for fictional Practice records. Hospital deployments and approval for real patient care are outside the demonstrated scope.</p></div></article>
+          <article><Icon name="info" /><div><h3>Prototype scope</h3><p>Demonstrations use fictional Practice records. The Real records setup is an unvalidated prototype. Hospital deployments and approval for real patient care are outside the demonstrated scope.</p></div></article>
         </div></section>
         <section id="faq" tabIndex={-1} className="lp-tint"><div className="lp-wrap lp-section lp-faq">
           <div className="lp-centered"><p className="lp-label">Prototype details</p><h2>Frequently asked questions</h2></div>
@@ -203,11 +203,11 @@ export function LandingPage() {
       <footer className="lp-footer">
         <div className="lp-footer-strip"><div className="lp-wrap"><span><Icon name="description" /> Prototype documentation</span><div><a href="#workflow">Offline workflow</a><a href="#recovery">Recovery and export</a><a href="#faq">Practice FAQ</a></div></div></div>
         <div className="lp-wrap lp-footer-grid">
-          <div><a className="lp-brand" href="#overview"><img src="/icon.svg" alt="" />ClinBridge</a><p>Offline-first nursing documentation prototype.<br />Fictional Practice records only.</p></div>
+          <div><a className="lp-brand" href="#overview"><img src="/icon.svg" alt="" />ClinBridge</a><p>Offline-first nursing documentation prototype.<br />Demonstrations use fictional Practice records.</p></div>
           <nav aria-label="Footer features"><h3>Platform</h3><a href="#features">Clinical workflows</a><a href="#hybrid-ai">Paper capture and AI</a><a href="#recovery">Recovery and export</a></nav>
           <nav aria-label="Footer navigation"><h3>Project</h3><a href={repository}>GitHub source</a><a href="#access">Desktop and Android</a><a href={repository + '/blob/main/LICENSE'}>Apache-2.0 license</a><a href="#faq">FAQ</a></nav>
           <div><h3>Practice</h3><InstallCta /></div>
-          <p className="lp-footer-note">ClinBridge source is available under Apache-2.0. Practice screens contain fictional records.{PUBLIC_DEMO && <> <a href="/third-party-licenses.txt">Licenses of fonts and code</a></>}</p>
+          <p className="lp-footer-note">ClinBridge source is available under Apache-2.0. Practice screens contain fictional records.{HOSTED && <> <a href="/third-party-licenses.txt">Licenses of fonts and code</a></>}</p>
         </div>
       </footer>
     </div>

@@ -58,7 +58,7 @@ async function idOf(name: string) {
 
 test('admission to discharge, offline, with recovery and the FHIR file', async () => {
   test.setTimeout(300_000);
-  await page.goto(site.url);
+  await page.goto(site.url + '/landing'); // the public page (the installed window opens / as the sign-in)
   await savedOffline(page);
   await site.stop();
   await ctx.setOffline(true); // from here on there is no network at all

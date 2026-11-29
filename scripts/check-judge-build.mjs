@@ -1,13 +1,16 @@
-// Release check of the public judge build (dist-judge). Run: npm run check:judge. Also runs before every Hosting deploy.
-// It prints names and yes/no only, never a configuration value.
+// Release check of a public website build. It prints names and yes/no only, never a configuration value.
+//   npm run check:judge    dist-judge, the Practice-only fallback
+//   npm run check:release  dist-release, the unified ClinBridge (Practice + Real records prototype setup); runs before
+//                          every Hosting deploy (firebase.json)
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const dir = process.argv[2] ?? 'dist-judge';
+const release = process.argv.includes('--release');
 const problems = [];
 const need = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) problems.push(text); };
 
-if (!existsSync(dir)) { console.error(`${dir} is missing. Run: npm run build:judge`); process.exit(1); }
+if (!existsSync(dir)) { console.error(`${dir} is missing. Run: npm run ${release ? 'build:release' : 'build:judge'}`); process.exit(1); }
 const files = readdirSync(dir, { recursive: true }).map((f) => join(dir, String(f))).filter((f) => statSync(f).isFile());
 const name = (f) => relative(dir, f).replaceAll('\\', '/');
 const text = files.filter((f) => /\.(js|html|css|json|webmanifest|txt)$/.test(f)).map((f) => [name(f), readFileSync(f, 'utf8')]);
@@ -23,10 +26,23 @@ need(!has(appCheckToken, /\.js$/).length, 'no token in the shape of an App Check
 need(!has(/FIREBASE_APPCHECK_DEBUG_TOKEN\s*=\s*!0/).length, 'nothing switches the App Check debug provider on');
 need(!has(/localhost:\d{4}|127\.0\.0\.1:\d+/, /ClinicalApplication|^assets\/index/).length, 'no development address in the app code');
 
-// Practice only
-need(has(/ClinBridge Practice/, /webmanifest$/).length === 1, 'the manifest says ClinBridge Practice');
-need(!has(/Create admin and encrypt|Restore from encrypted backup|Join and encrypt/, /\.js$/).length, 'first-time setup of Real records is not in the code');
-need(has(/The public demo has fictional Practice records only/, /\.js$/).length > 0, 'the database layer refuses Real records');
+// One product name in every build
+const named = JSON.parse(readFileSync(join(dir, 'manifest.webmanifest'), 'utf8'));
+need(named.name === 'ClinBridge' && named.short_name === 'ClinBridge', 'the manifest says ClinBridge (name and short name)');
+if (release) {
+  // Unified ClinBridge: the original setup is there, behind the prototype notice, and the cloud never gets Real records
+  need(has(/Create admin and encrypt/, /\.js$/).length > 0, 'the original first-time setup of Real records is in the code');
+  need(has(/I understand that Real records is an unvalidated prototype/, /\.js$/).length > 0, 'the setup starts with the prototype notice and its tick');
+  need(has(/PROTOTYPE · REAL RECORDS MODE IS NOT VALIDATED/, /\.js$/).length > 0, 'Real records shows the prototype banner');
+  need(has(/Cloud AI is off for Real records in this public prototype/, /\.js$/).length > 0, 'cloud AI refuses Real records');
+  need(!has(/The public demo has fictional Practice records only/, /\.js$/).length, 'this is not the Practice-only build');
+} else {
+  // Practice only
+  need(!has(/Create admin and encrypt|Restore from encrypted backup|Join and encrypt/, /\.js$/).length, 'first-time setup of Real records is not in the code');
+  need(has(/The public demo has fictional Practice records only/, /\.js$/).length > 0, 'the database layer refuses Real records');
+}
+const label = has(/ClinBridge \$\{\w+\.version\} · \$\{\w+\.commit\}|"commit":"[0-9a-f]{7}/, /\.js$/);
+need(label.length > 0, 'the release (version, commit, build date) is in the app');
 
 // Complete for installation and offline use
 const manifest = JSON.parse(readFileSync(join(dir, 'manifest.webmanifest'), 'utf8'));

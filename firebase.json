@@ -1,7 +1,7 @@
 {
   "hosting": {
-    "public": "dist-judge",
-    "predeploy": ["npm run build:judge", "npm run check:judge"],
+    "public": "dist-release",
+    "predeploy": ["npm run build:release", "npm run check:release"],
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "**/*.map"],
     "headers": [
       {

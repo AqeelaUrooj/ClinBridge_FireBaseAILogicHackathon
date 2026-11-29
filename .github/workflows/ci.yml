@@ -20,7 +20,11 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
-      # Public judge website: its own build, release check and browser tests.
+      # Public website: the unified ClinBridge that Firebase Hosting publishes, then the Practice-only fallback.
+      # Each has its own build, release check and browser tests (e2e-judge).
+      - run: npm run build:release
+      - run: npm run check:release
+      - run: npm run test:release
       - run: npm run build:judge
       - run: npm run check:judge
       - run: npm run test:judge
