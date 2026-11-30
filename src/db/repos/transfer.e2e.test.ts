@@ -144,7 +144,7 @@ describe.skipIf(!OUT || STEP !== 'D2')('transfer e2e D2 (desktop): import a2d-1,
     expect(res.imported).toBeGreaterThan(0);
 
     // Pulse 82 in Hana's desktop history, exactly as recorded on the phone.
-    const pulse = (await listPatientEntries(db, hana.patient_id)).filter((x) => x.entry.device_id === PHONE && x.child && (x.child as Row).heart_rate === 82);
+    const pulse = (await listPatientEntries(db, hana.patient_id)).filter((x) => x.entry.device_id === PHONE && x.child && (x.child as unknown as Row).heart_rate === 82);
     expect(pulse).toHaveLength(1);
     const sent = payload.records.entry.find((e) => e.id === pulse[0]!.entry.id)!;
     const sentVital = payload.records.vital_sign.find((v) => v.entry_id === sent.id)!;
