@@ -13,10 +13,10 @@ export interface AndroidRelease {
  * button is off. Fill it in only after the release was published and its file was downloaded again and compared.
  */
 export const ANDROID_RELEASE: AndroidRelease | null = {
-  tag: 'android-v0.1.0',
-  version: '0.1.0',
-  bytes: 48_822_784,
-  sha256: 'b8a40f8021abb534c7d5be22a6bb7744a89bfdcbd1f9b4d4e50f839d499b073d',
+  tag: 'android-v0.2.0',
+  version: '0.2.0',
+  bytes: 48_790_016,
+  sha256: '07638809fe3b948ef1da5991479427cdafca5bc23235fa494eca3d371e8b56f4',
 };
 
 /** Null when the values can not be those of a real file. */

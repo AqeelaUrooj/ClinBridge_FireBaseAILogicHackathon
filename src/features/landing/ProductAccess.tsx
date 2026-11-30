@@ -36,7 +36,7 @@ export function ProductAccess({ release = ANDROID_RELEASE }: { release?: Android
           <p>Native Android application for offline bedside nursing documentation with encrypted local storage.</p>
           <p className="lp-access-note">Separate Practice-only offline prototype. Firebase AI features are available in the web application, not the Android application.</p>
           <dl>
-            <div><dt>Version</dt><dd>{release && apk ? release.version : '0.1.0, not published yet'}</dd></div>
+            <div><dt>Version</dt><dd>{release && apk ? release.version : '0.2.0, not published yet'}</dd></div>
             {apk && <div><dt>File</dt><dd>APK, {apk.size}</dd></div>}
             <div><dt>Made for</dt><dd>Android 8.0 or newer, ARM phones</dd></div>
             <div><dt>Tested on</dt><dd>realme 5i, Android 10</dd></div>
