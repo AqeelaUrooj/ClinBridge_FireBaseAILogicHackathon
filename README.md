@@ -16,7 +16,7 @@ More pictures: [Screenshots](#screenshots).
 |---|---|---|---|---|
 | **Web application** | [Website](https://clinbridge-hackathon.web.app) (install from there) | [`src/`](src) | [Judge demo guide](docs/JUDGE_DEMO_GUIDE.md) | [Release report](docs/RELEASE_REPORT_2026-11-25.md), [first release](docs/RELEASE_REPORT_2026-11-24.md), [test report](TEST_REPORT.md) |
 | **Desktop application** (the web application, installed by Chrome or Edge) | **Install ClinBridge** on the website | [`src/`](src) | [Installation](docs/JUDGE_DEMO_GUIDE.md#install-it-windows-laptop-chrome-or-edge) | [Offline tests](docs/PHYSICAL_OFFLINE_TESTS.md) |
-| **Android application** (separate, Practice only, offline, no AI) | [APK 0.2.0](https://github.com/AqeelaUrooj/ClinBridge_FireBaseAILogicHackathon/releases/tag/android-v0.2.0) | [`mobile/`](mobile) | [Installation](mobile/docs/INSTALL_ANDROID.md) | [Test report](mobile/docs/TEST_REPORT_2026-11-30.md), [phone test](mobile/docs/PHYSICAL_ANDROID_RESULTS_2026-11-30.md) |
+| **Android application** (separate, Practice only, offline, no AI) | [APK 0.3.0](https://github.com/AqeelaUrooj/ClinBridge_FireBaseAILogicHackathon/releases/tag/android-v0.3.0) | [`mobile/`](mobile) | [Installation](mobile/docs/INSTALL_ANDROID.md), [device transfer](docs/DEVICE_TRANSFER_GUIDE.md) | [Release notes](mobile/docs/RELEASE_NOTES_0.3.0.md), [phone and desktop test](mobile/docs/PHYSICAL_ANDROID_RESULTS_2026-11-30_0.3.0.md) |
 
 Architecture: [web and hybrid AI](docs/AI_INTEGRATION.md) · [Android](mobile/docs/ARCHITECTURE_AND_DECISIONS.md). Firebase AI features are in the web application, not in the Android application.
 

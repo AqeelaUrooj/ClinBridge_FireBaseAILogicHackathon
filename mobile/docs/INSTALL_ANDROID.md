@@ -19,7 +19,11 @@ With a cable and Android platform-tools: `adb install -r clinbridge-android-prac
 
 ## Update an installed app
 
-Install the new file **over** the installed app. **Never uninstall first**: uninstalling deletes every record on the phone. Android keeps the records only when the new file has the same signature, which is true for the files on the GitHub release page (0.1.0 → 0.2.0). A test build signed with another key is refused.
+Install the new file **over** the installed app. **Never uninstall first**: uninstalling deletes every record on the phone. Android keeps the records only when the new file has the same signature, which is true for the files on the GitHub release page (0.1.0 → 0.2.0 → 0.3.0). A test build signed with another key is refused. From 0.3.0 the phone's database is version 2: an older version cannot open it, so the app cannot be downgraded without uninstalling.
+
+## Exchange records with the desktop app (0.3.0)
+
+Manual encrypted file transfer with the ClinBridge desktop app, not synchronisation: an admin pairs the phone and the laptop once, then files are saved on one device and imported on the other. See [Device transfer guide](../../docs/DEVICE_TRANSFER_GUIDE.md).
 
 ## Check the file (optional)
 
