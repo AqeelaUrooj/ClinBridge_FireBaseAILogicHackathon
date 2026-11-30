@@ -4,6 +4,7 @@ import type {
 } from '../schema';
 import { buildAuditRow, canonicalJson } from '../audit';
 import { guardStorage } from '../errors';
+import { getVaultMode } from '../encryption';
 import { loadSeedJson } from '../seed';
 import { EntryWriteError, type Actor } from './entries';
 import { requireAdmin } from './admin';
@@ -15,7 +16,7 @@ import {
   b64u, derivePairKey, ecdhShared, fromB64u, generateDeviceKeyPair, verificationCode,
 } from '../../lib/transfer/crypto';
 import {
-  buildPairFile, newPackageId, openDataFile, readPairFile, ROW_FIELDS, rowContent, sealDataFile, transferFileName, TransferRefused,
+  buildPairFile, MAX_FILE_BYTES, newPackageId, openDataFile, readPairFile, ROW_FIELDS, rowContent, sealDataFile, transferFileName, TransferRefused,
   utcIso, type DowntimeState, type Importer, type Reconciliation, type RecordKind, type Row, type TransferHeader, type TransferPayload,
 } from '../../lib/transfer/protocol';
 
@@ -77,8 +78,14 @@ async function trustedPairKey(db: DowntimeDB, sourceDeviceId: string, pairingId:
 
 export interface PairRequestInfo { pairingId: string; deviceId: string; label: string; platform: string; createdAt: string }
 
-/** Read a phone's pairing request (no change). Refuses a request already used here. */
+export const PLAIN_MODE_TEXT = 'Finish encryption setup first. Pairing keys are never stored unencrypted.';
+
+/** True while Real records still run without encryption (before the encryption migration): no pairing then. */
+export const pairingBlocked = (db: DowntimeDB) => getVaultMode(db.name)?.mode === 'plain';
+
+/** Read a phone's pairing request (no change). Refuses a request already used here, and any pairing in plain mode. */
 export async function readPairRequest(db: DowntimeDB, deviceId: string, text: string): Promise<PairRequestInfo> {
+  if (pairingBlocked(db)) throw new EntryWriteError(PLAIN_MODE_TEXT);
   const h = readPairFile(text, 'pair_request', await importerFor(db, deviceId));
   if (h.source_platform !== 'android') throw new TransferRefused('wrong_kind', 'This laptop pairs with phones only.');
   if (await db.transfer_peer.get(h.pairing_id)) throw new TransferRefused('wrong_kind', 'This pairing request was already used. Start a new pairing on the phone.');
@@ -87,8 +94,13 @@ export async function readPairRequest(db: DowntimeDB, deviceId: string, text: st
 
 export interface PairReply { peer: TransferPeer; code: string; fileName: string; fileText: string }
 
-/** Step 2 of pairing: answer a phone's request. The peer stays `pending` until the admin confirms the codes match. */
+/**
+ * Step 2 of pairing: answer a phone's request. The pair key and the code are derived here, and this laptop's private
+ * key is dropped at once (never stored). The peer stays `pending` (pair key + code only) until the admin confirms the
+ * codes match; "Codes differ" or Remove deletes the pair key.
+ */
 export async function acceptPairRequest(db: DowntimeDB, clock: Clock, actor: Actor, text: string, me: ThisDevice): Promise<PairReply> {
+  if (pairingBlocked(db)) throw new EntryWriteError(PLAIN_MODE_TEXT);
   await requireAdmin(db, actor);
   const info = await readPairRequest(db, me.deviceId, text);
   const req = readPairFile(text, 'pair_request', await importerFor(db, me.deviceId));
@@ -105,7 +117,7 @@ export async function acceptPairRequest(db: DowntimeDB, clock: Clock, actor: Act
   const fileName = transferFileName(header.created_at, header.package_id);
   const peer: TransferPeer = {
     id: info.pairingId, device_id: info.deviceId, label: info.label, platform: 'android', dataset: db.dataset, unit: req.unit, status: 'pending',
-    peer_public_key: req.public_key, own_public_key: b64u(kp.publicRaw), own_private_jwk: kp.privateJwk, pair_key: b64u(pairKey), code,
+    peer_public_key: req.public_key, own_public_key: b64u(kp.publicRaw), pair_key: b64u(pairKey), code,
     created_at: now, created_by: actor.userId, trusted_at: null, trusted_by: null, ended_at: null, ended_by: null, seq_out: 0, seq_in: 0, last_out_at: null, last_in_at: null,
   };
   const log: TransferLog = {
@@ -147,7 +159,7 @@ async function changePeer(db: DowntimeDB, clock: Clock, actor: Actor, pairingId:
   });
 }
 
-/** "Codes match" (after the phone): trusted. The private key is deleted. An older trusted pairing of the same phone is retired. */
+/** "Codes match" (after the phone): trusted. An older trusted pairing of the same phone is retired (its key deleted). */
 export function confirmPairing(db: DowntimeDB, clock: Clock, actor: Actor, pairingId: string): Promise<TransferPeer> {
   const now = clock.nowIso();
   return changePeer(db, clock, actor, pairingId, 'transfer_pair_confirmed', ['pending'], () => ({ status: 'trusted', own_private_jwk: null, trusted_at: now, trusted_by: actor.userId }),
@@ -316,6 +328,9 @@ export async function exportToPeer(db: DowntimeDB, clock: Clock, actor: Actor, p
     };
     const payload: TransferPayload = { protocol: 1, package_id: header.package_id, records: content.records, downtime: content.downtime, reconciliations: content.reconciliations, unsupported: content.unsupported };
     const fileText = await sealDataFile(fromB64u(peer.pair_key!), header, payload);
+    if (fileText.length > MAX_FILE_BYTES) {
+      throw new EntryWriteError(`This file would be ${(fileText.length / 1024 / 1024).toFixed(1)} MB; a phone reads at most ${MAX_FILE_BYTES / 1024 / 1024} MB. Nothing was saved.`);
+    }
     const fileName = transferFileName(header.created_at, header.package_id);
     const now = clock.nowIso();
     const counts: TransferCounts = {

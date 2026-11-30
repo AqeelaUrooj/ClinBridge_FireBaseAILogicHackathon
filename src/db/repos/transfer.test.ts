@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DowntimeDB } from '../db';
 import { importPracticeSeed, PRACTICE_PIN } from '../seed';
-import { clearVaultMode, setVaultMode } from '../encryption';
+import { clearVaultMode, getVaultMode, setVaultMode } from '../encryption';
 import { verifyChain } from '../audit';
 import { TABLE_NAMES, TRANSFER_TABLE_NAMES } from '../schema';
 import { createEntry, EntryWriteError, listPatientEntries } from './entries';
@@ -329,5 +329,42 @@ describe('import from a phone (summary first, one transaction, never overwrite)'
     const exp = await exportToPeer(db, clock, ADMIN, V.pairing_id, ME);
     const { payload } = await openDataFile(exp.fileText, { deviceId: PHONE, dataset: 'practice', unit: UNIT, trustedPairKey: () => fromB64u(V.pair_key) });
     expect(payload.reconciliations).toEqual([expect.objectContaining({ patient_id: p.patient.id, identity_status: 'reconciled', reviewed_by: 'pr-marquez' })]);
+  });
+});
+
+/* ------------------------------ Review fixes ------------------------------ */
+
+describe('pairing keys (R9)', () => {
+  async function request() {
+    const kp = await generateDeviceKeyPair();
+    const pairingId = crypto.randomUUID();
+    const header: TransferHeader = { protocol: 1, kind: 'pair_request', package_id: crypto.randomUUID(), pairing_id: pairingId, source_device_id: 'dev-phone-r9', source_label: 'Phone: R9', source_platform: 'android', recipient_device_id: null, dataset: 'practice', unit: UNIT, created_at: '2026-11-30T14:00:00.000Z', public_key: b64u(kp.publicRaw) };
+    return { pairingId, text: buildPairFile(header) };
+  }
+
+  it('the private key is never stored; a pending pairing keeps only the pair key and code; Remove deletes them', async () => {
+    const r = await request();
+    const reply = await acceptPairRequest(db, clock, ADMIN, r.text, ME);
+    const pending = (await db.transfer_peer.get(r.pairingId))!;
+    expect(pending.status).toBe('pending');
+    expect(pending).not.toHaveProperty('own_private_jwk');
+    expect(JSON.stringify(pending)).not.toMatch(/"d":/);
+    expect(pending.code).toBe(reply.code);
+    expect(pending.pair_key).toBeTruthy();
+    const removed = await removePeer(db, clock, ADMIN, r.pairingId);
+    expect(removed).toMatchObject({ status: 'removed', pair_key: null });
+  });
+
+  it('Real records not yet encrypted ("plain" mode): pairing is refused and nothing is stored', async () => {
+    const r = await request();
+    const mode = getVaultMode(db.name)!;
+    setVaultMode(db.name, { mode: 'plain' });
+    try {
+      await expect(readPairRequest(db, DESK, r.text)).rejects.toThrow(/Finish encryption setup first/);
+      await expect(acceptPairRequest(db, clock, ADMIN, r.text, ME)).rejects.toThrow(/Finish encryption setup first/);
+    } finally {
+      setVaultMode(db.name, mode);
+    }
+    expect(await db.transfer_peer.count()).toBe(0);
   });
 });

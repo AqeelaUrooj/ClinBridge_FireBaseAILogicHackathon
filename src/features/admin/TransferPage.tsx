@@ -4,11 +4,11 @@ import { useApp, useSession } from '../../state/app';
 import type { DowntimeDB } from '../../db/db';
 import type { Practitioner, TransferConflict, TransferPeer } from '../../db/schema';
 import {
-  acceptPairRequest, applyImport, cancelPairing, confirmPairing, exportToPeer, listConflicts, listTransferLog, prepareImport, previewExport,
-  readPairRequest, removePeer, reviewConflict, REVIEW_DECISIONS,
+  acceptPairRequest, applyImport, cancelPairing, confirmPairing, exportToPeer, listConflicts, listTransferLog, pairingBlocked, PLAIN_MODE_TEXT, prepareImport,
+  previewExport, readPairRequest, removePeer, reviewConflict, REVIEW_DECISIONS,
   type ExportSummary, type ImportResult, type PairReply, type PairRequestInfo, type PreparedImport,
 } from '../../db/repos/transfer';
-import type { DowntimeState } from '../../lib/transfer/protocol';
+import { MAX_FILE_BYTES, TransferRefused, type DowntimeState } from '../../lib/transfer/protocol';
 import { formatCode } from '../../lib/transfer/crypto';
 import { dateTimeLabel } from '../../lib/time';
 import type { Clock } from '../../lib/time';
@@ -30,7 +30,9 @@ export const saveFile: SaveFile = (name, text) => {
   URL.revokeObjectURL(url);
 };
 
+/** Read a picked file as text. Anything over 20 MB is refused before it is read (the most either app writes or reads). */
 function readText(file: File): Promise<string> {
+  if (file.size > MAX_FILE_BYTES) return Promise.reject(new TransferRefused('too_large'));
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result ?? ''));
@@ -55,12 +57,12 @@ const STATUS_WORD: Record<TransferPeer['status'], string> = { trusted: 'Paired',
 const KIND_WORD: Record<TransferConflict['kind'], string> = { row_conflict: 'Different record', possible_duplicate: 'Possible duplicate', bed_conflict: 'Bed conflict', rejected: 'Not imported' };
 const when = (iso?: string | null) => (iso ? dateTimeLabel(iso) : 'Never');
 
-function FileField({ label, onFile, disabled }: { label: string; onFile: (text: string) => void; disabled?: boolean }) {
+function FileField({ label, onFile, disabled }: { label: string; onFile: (file: File) => void; disabled?: boolean }) {
   return (
     <label className="flex flex-col gap-1 font-body-md text-body-md text-on-surface-variant">
       {label}
       <input type="file" accept=".cbx,application/json" aria-label={label} disabled={disabled}
-        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void readText(f).then(onFile); }} />
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFile(f); }} />
     </label>
   );
 }
@@ -96,6 +98,7 @@ export function DeviceTransfer({ db, clock, deviceId, user, save = saveFile }: {
   const chosen = trusted.find((p) => p.id === target) ?? trusted[0];
   const open = data.conflicts.filter((c) => c.status === 'open');
   const lastIn = data.log.find((l) => l.direction === 'in' && l.kind === 'data');
+  const blocked = pairingBlocked(db);
 
   return (
     <div className="flex flex-col gap-space-md">
@@ -118,6 +121,17 @@ export function DeviceTransfer({ db, clock, deviceId, user, save = saveFile }: {
                     <Badge tone={STATUS_TONE[p.status]}>{STATUS_WORD[p.status]}</Badge>
                     {p.status === 'trusted' && <Button variant="ghost" disabled={busy} onClick={() => void run(async () => { await removePeer(db, clock, actor, p.id); })}>Remove</Button>}
                   </span>
+                  {p.status === 'pending' && reply?.peer.id !== p.id && (
+                    <div className="w-full flex flex-col gap-2">
+                      <p className="font-body-sm text-on-surface-variant">Compare this code with the phone. Are they the same?</p>
+                      <p aria-label={`Verification code for ${p.label}`} className="font-code-tabular text-[28px] leading-none font-bold text-primary tracking-widest">{formatCode(p.code)}</p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button disabled={busy} onClick={() => void run(async () => { await confirmPairing(db, clock, actor, p.id); setPaired(`${p.label} is paired.`); })}><Icon name="check" />Confirm (codes match)</Button>
+                        <Button variant="secondary" disabled={busy} onClick={() => void run(async () => { await cancelPairing(db, clock, actor, p.id); setPaired('Pairing cancelled. Cancel it on the phone too.'); })}>Codes differ</Button>
+                        <Button variant="ghost" disabled={busy} onClick={() => void run(async () => { await removePeer(db, clock, actor, p.id); })}>Remove</Button>
+                      </div>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -125,9 +139,9 @@ export function DeviceTransfer({ db, clock, deviceId, user, save = saveFile }: {
         </Block>
 
         <Block title="Pair a phone" icon="phonelink_setup" text="On the phone: Device transfer → Pair. Import its pairing request here, save the reply for the phone, then compare the 6-digit codes on both screens.">
-          {!reply ? (
+          {blocked ? <p role="status" className="font-body-md text-on-surface-variant">{PLAIN_MODE_TEXT}</p> : !reply ? (
             <>
-              <FileField label="Pairing request file" disabled={busy} onFile={(text) => void run(async () => { setPaired(null); setRequest({ text, info: await readPairRequest(db, deviceId, text) }); })} />
+              <FileField label="Pairing request file" disabled={busy} onFile={(f) => void run(async () => { setPaired(null); const text = await readText(f); setRequest({ text, info: await readPairRequest(db, deviceId, text) }); })} />
               {request && (
                 <>
                   <Facts rows={[['Phone', request.info.label], ['Device id', request.info.deviceId], ['Made', when(request.info.createdAt)]]} />
@@ -188,7 +202,7 @@ export function DeviceTransfer({ db, clock, deviceId, user, save = saveFile }: {
 
         <Block title="Import a file" icon="download" text="A file saved on a paired phone for this laptop. You see what it holds before anything is imported.">
           {!incoming ? (
-            <FileField label="Transfer file" disabled={busy} onFile={(text) => void run(async () => { setResult(null); setIncoming(await prepareImport(db, actor, text)); })} />
+            <FileField label="Transfer file" disabled={busy} onFile={(f) => void run(async () => { setResult(null); setIncoming(await prepareImport(db, actor, await readText(f))); })} />
           ) : (
             <>
               <Facts rows={[

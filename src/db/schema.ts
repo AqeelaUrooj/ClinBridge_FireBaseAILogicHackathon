@@ -359,11 +359,11 @@ export interface TransferPeer {
   peer_public_key: string;
   /** This laptop's public key for this pairing. */
   own_public_key: string;
-  /** This laptop's ECDH private key (JWK), kept only while the pairing is pending; deleted when it completes or is cancelled. */
+  /** Never stored any more: the pair key is derived when the reply is made and the private key is dropped at once. Cleared on any change. */
   own_private_jwk?: JsonWebKey | null;
   /** HKDF pair key (base64url). Deleted when the pairing is cancelled or the peer is removed. */
   pair_key?: string | null;
-  /** Six-digit verification code shown at pairing. */
+  /** Six-digit verification code shown at pairing (kept so a pending pairing can be confirmed after leaving the page). */
   code: string;
   created_at: ISODateTime;
   created_by: string;

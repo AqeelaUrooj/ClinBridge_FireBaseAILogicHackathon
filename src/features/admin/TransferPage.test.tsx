@@ -5,6 +5,8 @@ import { DowntimeDB } from '../../db/db';
 import { importPracticeSeed } from '../../db/seed';
 import { unitName } from '../../db/repos/admission';
 import type { Practitioner } from '../../db/schema';
+import { clearVaultMode, setVaultMode } from '../../db/encryption';
+import { acceptPairRequest } from '../../db/repos/transfer';
 import { DeviceTransfer } from './TransferPage';
 import { b64u, derivePairKey, ecdhShared, fromB64u, generateDeviceKeyPair } from '../../lib/transfer/crypto';
 import { buildPairFile, readPairFile, sealDataFile, type TransferHeader, type TransferPayload } from '../../lib/transfer/protocol';
@@ -87,5 +89,59 @@ describe('Admin → Device transfer page', () => {
     await user.upload(await screen.findByLabelText('Transfer file'), new File(['{"format":"clinbridge-transfer","v":1,"header":'], 'bad.cbx'));
     expect(await screen.findByRole('alert')).toHaveTextContent('This file is damaged or incomplete.');
     expect(await db.transfer_log.count()).toBe(0);
+  });
+});
+
+describe('Admin → Device transfer page: pending pairings and limits (review fixes)', () => {
+  async function pendingPeer(label: string, phoneId: string) {
+    const kp = await generateDeviceKeyPair();
+    const pairingId = crypto.randomUUID();
+    const req: TransferHeader = { protocol: 1, kind: 'pair_request', package_id: crypto.randomUUID(), pairing_id: pairingId, source_device_id: phoneId, source_label: label, source_platform: 'android', recipient_device_id: null, dataset: 'practice', unit, created_at: '2026-11-30T14:00:00.000Z', public_key: b64u(kp.publicRaw) };
+    const reply = await acceptPairRequest(db, clock, { userId: admin.id, deviceId: DESK }, buildPairFile(req), { deviceId: DESK });
+    return { pairingId, code: reply.code };
+  }
+
+  it('after leaving the page, a pending pairing still offers Confirm (codes match), Codes differ and Remove', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup();
+    const a = await pendingPeer('Phone: A', 'dev-phone-a');
+    const b = await pendingPeer('Phone: B', 'dev-phone-b');
+    const c = await pendingPeer('Phone: C', 'dev-phone-c');
+    render(<DeviceTransfer db={db} clock={clock} deviceId={DESK} user={admin} save={() => undefined} />);
+    const peers = await screen.findByRole('list', { name: 'Paired devices' });
+    expect(within(peers).getAllByText('Waiting for codes')).toHaveLength(3);
+    expect(within(peers).getByLabelText('Verification code for Phone: A').textContent).toBe(`${a.code.slice(0, 3)} ${a.code.slice(3)}`);
+
+    const row = (label: string) => within(peers).getByText(label).closest('li') as HTMLElement;
+    await user.click(within(row('Phone: A')).getByRole('button', { name: /Confirm \(codes match\)/ }));
+    expect(await screen.findByText('Phone: A is paired.')).toBeInTheDocument();
+    await waitFor(async () => expect((await db.transfer_peer.get(a.pairingId))!.status).toBe('trusted'));
+
+    await user.click(within(row('Phone: B')).getByRole('button', { name: 'Codes differ' }));
+    await waitFor(async () => expect((await db.transfer_peer.get(b.pairingId))).toMatchObject({ status: 'cancelled', pair_key: null }));
+
+    await user.click(within(row('Phone: C')).getByRole('button', { name: 'Remove' }));
+    await waitFor(async () => expect((await db.transfer_peer.get(c.pairingId))).toMatchObject({ status: 'removed', pair_key: null }));
+    expect(await within(peers).findByText('Paired')).toBeInTheDocument();
+    expect(within(peers).queryByText('Waiting for codes')).toBeNull();
+  });
+
+  it('Real records not yet encrypted: pairing is not offered ("Finish encryption setup first")', async () => {
+    setVaultMode(db.name, { mode: 'plain' });
+    try {
+      render(<DeviceTransfer db={db} clock={clock} deviceId={DESK} user={admin} save={() => undefined} />);
+      expect(await screen.findByText(/^Finish encryption setup first\./)).toBeInTheDocument();
+      expect(screen.queryByLabelText('Pairing request file')).toBeNull();
+    } finally {
+      clearVaultMode(db.name);
+    }
+  });
+
+  it('a picked file over 20 MB is refused before it is read', async () => {
+    const user = userEvent.setup();
+    render(<DeviceTransfer db={db} clock={clock} deviceId={DESK} user={admin} save={() => undefined} />);
+    const big = new File(['x'], 'big.cbx');
+    Object.defineProperty(big, 'size', { value: 20 * 1024 * 1024 + 1 });
+    await user.upload(await screen.findByLabelText('Transfer file'), big);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/too large .*more than 20 MB/);
   });
 });
