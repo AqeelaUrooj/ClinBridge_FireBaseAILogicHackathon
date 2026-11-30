@@ -54,7 +54,7 @@ const unsupportedText = (u: Record<string, number>) => {
 };
 const STATUS_TONE: Record<TransferPeer['status'], 'green' | 'amber' | 'neutral' | 'red'> = { trusted: 'green', pending: 'amber', cancelled: 'neutral', removed: 'red' };
 const STATUS_WORD: Record<TransferPeer['status'], string> = { trusted: 'Paired', pending: 'Waiting for codes', cancelled: 'Cancelled', removed: 'Removed' };
-const KIND_WORD: Record<TransferConflict['kind'], string> = { row_conflict: 'Different record', possible_duplicate: 'Possible duplicate', bed_conflict: 'Bed conflict', rejected: 'Not imported' };
+const KIND_WORD: Record<TransferConflict['kind'], string> = { row_conflict: 'Different record', possible_duplicate: 'Possible duplicate', bed_conflict: 'Bed conflict', rejected: 'Not imported', status_applied: 'Status change applied' };
 const when = (iso?: string | null) => (iso ? dateTimeLabel(iso) : 'Never');
 
 function FileField({ label, onFile, disabled }: { label: string; onFile: (file: File) => void; disabled?: boolean }) {
@@ -214,6 +214,7 @@ export function DeviceTransfer({ db, clock, deviceId, user, save = saveFile }: {
                 ['Downtime change', 'None (phones never send one)'],
                 ['Conflicts for review', incoming.summary.conflicts + incoming.summary.duplicates + incoming.summary.bedConflicts],
                 ['Will be rejected', incoming.summary.rejected],
+                ['Status changes by the phone (its own records)', incoming.summary.statusChanges],
                 ['Not included by the phone', unsupportedText(incoming.summary.unsupported)],
                 ...(incoming.summary.older ? [['Older file', 'Yes: only new records are added'] as [string, ReactNode]] : []),
               ]} />
@@ -225,7 +226,7 @@ export function DeviceTransfer({ db, clock, deviceId, user, save = saveFile }: {
           )}
           {result && (
             <section aria-label="Import result" className="flex flex-col gap-2">
-              <Counts items={[['Imported', result.imported], ['Already here', result.alreadyHere], ['Conflicts', result.conflicts + result.duplicates + result.bedConflicts], ['Rejected', result.rejected]]} />
+              <Counts items={[['Imported', result.imported], ['Already here', result.alreadyHere], ['Conflicts', result.conflicts + result.duplicates + result.bedConflicts], ['Rejected', result.rejected], ['Status changes', result.statusChanges]]} />
               {result.older && <p className="font-body-sm text-on-surface-variant">Older file: {result.olderSkipped} changed records were not applied.</p>}
             </section>
           )}
@@ -233,7 +234,7 @@ export function DeviceTransfer({ db, clock, deviceId, user, save = saveFile }: {
         </Block>
       </div>
 
-      <Block title="Conflicts for review" icon="rule" badge={<Badge tone={open.length ? 'amber' : 'neutral'}>{open.length} open</Badge>} text="Records on this laptop are never overwritten by a file. What differs is kept here for a person to check. Possible duplicates go to identity reconciliation; nothing is merged.">
+      <Block title="Conflicts for review" icon="rule" badge={<Badge tone={open.length ? 'amber' : 'neutral'}>{open.length} open</Badge>} text="Records on this laptop are never overwritten by a file. The one change applied: a phone marking a record it made as corrected or entered in error (listed here with the earlier status). What differs is kept here for a person to check. Possible duplicates go to identity reconciliation; nothing is merged.">
           {data.conflicts.length === 0 ? <p className="font-body-md text-on-surface-variant">Nothing to review.</p> : (
             <ul aria-label="Conflicts for review" className="flex flex-col gap-2">
               {data.conflicts.map((c) => (

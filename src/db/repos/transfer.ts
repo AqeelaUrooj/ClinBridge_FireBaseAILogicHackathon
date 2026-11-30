@@ -1,6 +1,6 @@
 import type { DowntimeDB } from '../db';
 import type {
-  AuditLog, Patient, Practitioner, TransferConflict, TransferConflictKind, TransferCounts, TransferLog, TransferOrigin, TransferPeer,
+  AuditLog, Entry, Patient, Practitioner, TransferConflict, TransferConflictKind, TransferCounts, TransferLog, TransferOrigin, TransferPeer,
 } from '../schema';
 import { buildAuditRow, canonicalJson } from '../audit';
 import { guardStorage } from '../errors';
@@ -354,11 +354,15 @@ export async function exportToPeer(db: DowntimeDB, clock: Clock, actor: Actor, p
 
 /* ------------------------------ Import (phone -> desktop) ------------------------------ */
 
-type ItemDraft = Pick<TransferConflict, 'kind' | 'table' | 'row_id' | 'incoming' | 'local_ids' | 'text'>;
+type ItemDraft = Pick<TransferConflict, 'kind' | 'table' | 'row_id' | 'incoming' | 'local_ids' | 'text'> & { previous?: Record<string, unknown> };
+
+export interface StatusUpdate { id: string; status: Entry['status']; change_reason: string | null; before: { status: Entry['status']; change_reason: string | null } }
 
 export interface ImportPlan {
   older: boolean;
   inserts: { table: RecordKind; row: Row }[];
+  /** Status changes of existing records by the device that made them (confirmed -> corrected / entered-in-error). */
+  statusUpdates: StatusUpdate[];
   same: number;
   sameReconciled: number;
   olderSkipped: number;
@@ -370,23 +374,52 @@ const same = (kind: RecordKind, a: Row, b: object) => canonicalJson(rowContent(k
 const personKey = (p: { family_name: string; given_name: string; birth_date: string }) => `${p.family_name.trim().toLowerCase()}|${p.given_name.trim().toLowerCase()}|${p.birth_date}`;
 const nameOf = (p: Row) => `${String(p.given_name ?? '')} ${String(p.family_name ?? '')}`.trim();
 
+/** The only patient a phone may add: a provisional registration with a temporary number, identity pending verification. */
+const phoneMayAdd = (p: Row) => p.origin === 'nurse_provisional' && p.identifier_kind === 'local_temporary' && p.identity_status === 'pending_verification';
+
+const FORWARD_STATUS = new Set<unknown>(['corrected', 'entered-in-error']);
+const STATUS_WORDS: Record<string, string> = { corrected: 'corrected', 'entered-in-error': 'entered in error' };
+
+/**
+ * A status change of an existing record that is applied (patient safety: a mistake marked on the device that made the
+ * record must reach this laptop): the file comes from the record's own device, the change is forward only
+ * (confirmed -> corrected / entered-in-error) and nothing else differs but status and change_reason.
+ */
+function isOwnStatusChange(sourceDeviceId: string, incoming: Row, local: Entry): boolean {
+  if (local.device_id !== sourceDeviceId || incoming.device_id !== sourceDeviceId) return false;
+  if (local.status !== 'confirmed' || !FORWARD_STATUS.has(incoming.status)) return false;
+  const a = rowContent('entry', incoming), b = rowContent('entry', local as unknown as Row);
+  for (const k of ['status', 'change_reason']) { delete a[k]; delete b[k]; }
+  return canonicalJson(a) === canonicalJson(b);
+}
+
 /** Classify every incoming row against this laptop (reads only). Runs again inside the import transaction. */
 export async function planImport(db: DowntimeDB, header: TransferHeader, payload: TransferPayload, older: boolean): Promise<ImportPlan> {
   const r = payload.records;
-  const plan: ImportPlan = { older, inserts: [], same: 0, sameReconciled: 0, olderSkipped: 0, practitionersKnown: 0, items: [] };
+  const plan: ImportPlan = { older, inserts: [], statusUpdates: [], same: 0, sameReconciled: 0, olderSkipped: 0, practitionersKnown: 0, items: [] };
   const item = (kind: TransferConflictKind, table: string, row_id: string, incoming: Row[], local_ids: string[], text: string) => plan.items.push({ kind, table, row_id, incoming, local_ids, text });
   const changed = (kind: RecordKind, row: Row) => {
     if (older) plan.olderSkipped++;
     else item('row_conflict', kind, row.id as string, [row], [row.id as string], `A ${kind === 'entry' ? 'record' : kind} with this id is different on this laptop. The laptop's version was kept.`);
   };
 
+  // Scope of a phone file: new patients only as provisional registrations; new stays and allergies only for them.
+  const fromPhone = header.source_platform !== 'desktop';
   const allPatients = await db.patient.toArray();
   const localPatients = new Map(allPatients.map((p) => [p.id, p]));
   const knownPatients = new Set(localPatients.keys());
+  const provisional = new Set(allPatients.filter((p) => p.origin === 'nurse_provisional').map((p) => p.id));
+  const notImported = new Set<string>();
   for (const p of r.patient) {
     const local = localPatients.get(p.id as string);
     if (!local) {
+      if (fromPhone && !phoneMayAdd(p)) {
+        notImported.add(p.id as string);
+        item('rejected', 'patient', p.id as string, [p], [], `${nameOf(p) || 'A patient'}: a phone can add only a provisional registration (temporary number, identity pending verification). Not imported, nor anything of this patient in the file.`);
+        continue;
+      }
       plan.inserts.push({ table: 'patient', row: p });
+      if (p.origin === 'nurse_provisional') provisional.add(p.id as string);
       knownPatients.add(p.id as string);
       const twins = allPatients.filter((x) => personKey(x) === personKey(p as unknown as Patient));
       if (twins.length) item('possible_duplicate', 'patient', p.id as string, [p], twins.map((x) => x.id), `Possible duplicate: ${nameOf(p)} has the same name and date of birth as a patient on this laptop. Both were kept. Check in identity reconciliation; nothing was merged.`);
@@ -402,7 +435,9 @@ export async function planImport(db: DowntimeDB, header: TransferHeader, payload
   for (const e of r.encounter) {
     const local = localEnc.get(e.id as string);
     if (local) { if (same('encounter', e, local)) plan.same++; else changed('encounter', e); continue; }
+    if (notImported.has(e.patient_id as string)) { item('rejected', 'encounter', e.id as string, [e], [], 'A stay of a patient from this file who was not imported. Not imported.'); continue; }
     if (!knownPatients.has(e.patient_id as string)) { item('rejected', 'encounter', e.id as string, [e], [], 'A stay for a patient who is neither on this laptop nor in the file. Not imported.'); continue; }
+    if (fromPhone && !provisional.has(e.patient_id as string)) { item('rejected', 'encounter', e.id as string, [e], [e.patient_id as string], 'A phone can add a stay only for a provisional patient registered on a phone. Not imported.'); continue; }
     plan.inserts.push({ table: 'encounter', row: e });
     encPatient.set(e.id as string, e.patient_id as string);
     if (isActiveStay(e as never) && e.bed) {
@@ -415,7 +450,9 @@ export async function planImport(db: DowntimeDB, header: TransferHeader, payload
   for (const a of r.allergy) {
     const local = localAllergy.get(a.id as string);
     if (local) { if (same('allergy', a, local)) plan.same++; else changed('allergy', a); continue; }
+    if (notImported.has(a.patient_id as string)) { item('rejected', 'allergy', a.id as string, [a], [], 'An allergy of a patient from this file who was not imported. Not imported.'); continue; }
     if (!knownPatients.has(a.patient_id as string)) { item('rejected', 'allergy', a.id as string, [a], [], 'An allergy for a patient who is neither on this laptop nor in the file. Not imported.'); continue; }
+    if (fromPhone && !provisional.has(a.patient_id as string)) { item('rejected', 'allergy', a.id as string, [a], [a.patient_id as string], 'A phone can add an allergy only for a provisional patient registered on a phone. Not imported.'); continue; }
     plan.inserts.push({ table: 'allergy', row: a });
   }
 
@@ -437,22 +474,35 @@ export async function planImport(db: DowntimeDB, header: TransferHeader, payload
     if (localE || localV) {
       if (localE && localV && same('entry', e, localE) && same('vital_sign', v, localV)) { plan.same++; continue; }
       if (older) { plan.olderSkipped++; continue; }
+      if (localE && localV && same('vital_sign', v, localV) && isOwnStatusChange(header.source_device_id, e, localE)) {
+        const before = { status: localE.status, change_reason: localE.change_reason ?? null };
+        const upd: StatusUpdate = { id: localE.id, status: e.status as Entry['status'], change_reason: (e.change_reason as string | null | undefined) ?? null, before };
+        plan.statusUpdates.push(upd);
+        plan.items.push({
+          kind: 'status_applied', table: 'entry', row_id: localE.id, incoming: [e, v], local_ids: [localE.id], previous: before,
+          text: `A vital-signs record made on ${header.source_label} was marked ${STATUS_WORDS[upd.status]} on that device. The change was applied here; the earlier status (${before.status}) is kept with this item.`,
+        });
+        continue;
+      }
       item('row_conflict', 'entry', e.id as string, [e, v], [localE?.id ?? '', localV?.id ?? ''].filter(Boolean), 'A vital-signs record with this id is different on this laptop. It was never overwritten; the laptop\'s version was kept.');
       continue;
     }
     const encOwner = encPatient.get(e.encounter_id as string);
+    if (notImported.has(e.patient_id as string)) {
+      item('rejected', 'entry', e.id as string, [e, v], [], 'A vital-signs record of a patient from this file who was not imported. Not imported.');
+      continue;
+    }
     if (!knownPatients.has(e.patient_id as string) || encOwner !== e.patient_id) {
       item('rejected', 'entry', e.id as string, [e, v], [], 'A vital-signs record whose patient or stay is neither on this laptop nor in the file. Not imported.');
       continue;
     }
     plan.inserts.push({ table: 'entry', row: e }, { table: 'vital_sign', row: v });
   }
-  void header;
   return plan;
 }
 
 const fingerprint = (p: ImportPlan) => canonicalJson({
-  older: p.older, inserts: p.inserts.map((i) => `${i.table}:${String(i.row.id)}`), same: p.same, rec: p.sameReconciled, skipped: p.olderSkipped,
+  older: p.older, inserts: p.inserts.map((i) => `${i.table}:${String(i.row.id)}`), status: p.statusUpdates.map((u) => `${u.id}:${u.before.status}>${u.status}`), same: p.same, rec: p.sameReconciled, skipped: p.olderSkipped,
   known: p.practitionersKnown, items: p.items.map((i) => `${i.kind}:${i.table}:${i.row_id}`),
 });
 
@@ -477,6 +527,8 @@ export interface ImportSummary {
   duplicates: number;
   bedConflicts: number;
   rejected: number;
+  /** Status changes of records made on that phone (corrected / entered in error), applied on import. */
+  statusChanges: number;
   olderSkipped: number;
   unsupported: Record<string, number>;
 }
@@ -488,7 +540,7 @@ function countPlan(p: ImportPlan) {
   return {
     toImport: p.inserts.filter((i) => i.table !== 'vital_sign' && i.table !== 'practitioner').length,
     alreadyHere: p.same + p.sameReconciled,
-    conflicts: k('row_conflict'), duplicates: k('possible_duplicate'), bedConflicts: k('bed_conflict'), rejected: k('rejected'), olderSkipped: p.olderSkipped,
+    conflicts: k('row_conflict'), duplicates: k('possible_duplicate'), bedConflicts: k('bed_conflict'), rejected: k('rejected'), statusChanges: p.statusUpdates.length, olderSkipped: p.olderSkipped,
   };
 }
 
@@ -523,6 +575,7 @@ export interface ImportResult {
   duplicates: number;
   bedConflicts: number;
   rejected: number;
+  statusChanges: number;
   olderSkipped: number;
   practitionersAdded: number;
   at: string;
@@ -546,7 +599,10 @@ export async function applyImport(db: DowntimeDB, clock: Clock, actor: Actor, pr
     const practitionersAdded = plan0.inserts.filter((i) => i.table === 'practitioner').length;
     const now = clock.nowIso();
     const logCounts: TransferCounts = { ...counts, practitioners_added: practitionersAdded, ...Object.fromEntries(Object.entries(payload.unsupported).map(([k, v]) => [`unsupported_${k}`, v])) };
-    const { rows, headSeq } = await auditChain(db, clock, actor, [['transfer_import', `transfer/${header.package_id}`, { source_device_id: header.source_device_id, seq: header.seq, older: plan0.older, counts: logCounts }]]);
+    const { rows, headSeq } = await auditChain(db, clock, actor, [
+      ['transfer_import', `transfer/${header.package_id}`, { source_device_id: header.source_device_id, seq: header.seq, older: plan0.older, counts: logCounts }],
+      ...plan0.statusUpdates.map((u) => ['transfer_status_applied', `entry/${u.id}`, { status: u.status, change_reason: u.change_reason, package_id: header.package_id, source_device_id: header.source_device_id }, u.before] as [string, string, unknown, unknown]),
+    ]);
     let writes = 0;
     const tick = () => { if (opts.failAfterWrites !== undefined && ++writes > opts.failAfterWrites) throw new Error('Simulated storage failure during import'); };
     await db.transaction('rw', db.tables, async () => {
@@ -564,6 +620,10 @@ export async function applyImport(db: DowntimeDB, clock: Clock, actor: Actor, pr
           origins.push({ id: `${t}:${String(ins.row.id)}`, table: t, row_id: String(ins.row.id), package_id: header.package_id, source_device_id: header.source_device_id, source_label: header.source_label, imported_by: actor.userId, imported_at: now });
         }
       }
+      for (const u of plan.statusUpdates) {
+        tick();
+        await db.entry.update(u.id, { status: u.status, change_reason: u.change_reason }); // only these two fields; old values kept in the review item and audit row
+      }
       tick();
       if (origins.length) await db.transfer_origin.bulkAdd(origins);
       const items: TransferConflict[] = plan.items.map((i) => ({ ...i, id: `tc-${crypto.randomUUID()}`, package_id: header.package_id, peer_device_id: header.source_device_id, peer_label: header.source_label, status: 'open', created_at: now, reviewed_by: null, reviewed_at: null, decision: null }));
@@ -577,7 +637,7 @@ export async function applyImport(db: DowntimeDB, clock: Clock, actor: Actor, pr
       });
       await db.audit_log.bulkAdd(rows);
     });
-    return { packageId: header.package_id, older: plan0.older, imported: counts.toImport, alreadyHere: counts.alreadyHere, conflicts: counts.conflicts, duplicates: counts.duplicates, bedConflicts: counts.bedConflicts, rejected: counts.rejected, olderSkipped: counts.olderSkipped, practitionersAdded, at: now };
+    return { packageId: header.package_id, older: plan0.older, imported: counts.toImport, alreadyHere: counts.alreadyHere, conflicts: counts.conflicts, duplicates: counts.duplicates, bedConflicts: counts.bedConflicts, rejected: counts.rejected, statusChanges: counts.statusChanges, olderSkipped: counts.olderSkipped, practitionersAdded, at: now };
   });
 }
 
@@ -588,6 +648,7 @@ export const REVIEW_DECISIONS: Record<TransferConflictKind, string[]> = {
   possible_duplicate: ['Different people: both kept', 'Sent to admissions for identity reconciliation'],
   bed_conflict: ['Bed checked with the ward'],
   rejected: ['Checked: not imported'],
+  status_applied: ['Checked: the change is right'],
 };
 
 /** An admin records that a review item was checked. Nothing in the clinical records changes. */

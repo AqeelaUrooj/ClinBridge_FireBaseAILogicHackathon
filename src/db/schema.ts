@@ -402,7 +402,8 @@ export interface TransferLog {
   counts: TransferCounts;
 }
 
-export type TransferConflictKind = 'row_conflict' | 'possible_duplicate' | 'bed_conflict' | 'rejected';
+/** status_applied: not a conflict but a record of a change that WAS applied (a phone marked its own record corrected or entered in error). */
+export type TransferConflictKind = 'row_conflict' | 'possible_duplicate' | 'bed_conflict' | 'rejected' | 'status_applied';
 
 /** An item for review after an import. The incoming rows are kept here; local rows are never overwritten. */
 export interface TransferConflict {
@@ -417,6 +418,8 @@ export interface TransferConflict {
   incoming: Record<string, unknown>[];
   /** The local row it differs from or matches (ids only for duplicates and beds). */
   local_ids: string[];
+  /** status_applied only: the local values before the change ({ status, change_reason }). */
+  previous?: Record<string, unknown> | null;
   text: string;
   status: 'open' | 'reviewed';
   created_at: ISODateTime;

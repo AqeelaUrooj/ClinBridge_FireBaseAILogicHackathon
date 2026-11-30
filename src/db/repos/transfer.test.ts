@@ -5,7 +5,7 @@ import { importPracticeSeed, PRACTICE_PIN } from '../seed';
 import { clearVaultMode, getVaultMode, setVaultMode } from '../encryption';
 import { verifyChain } from '../audit';
 import { TABLE_NAMES, TRANSFER_TABLE_NAMES } from '../schema';
-import { createEntry, EntryWriteError, listPatientEntries } from './entries';
+import { createEntry, EntryWriteError, listPatientEntries, markEnteredInError } from './entries';
 import { clearNetwork, startPracticeOutageDrill } from './admin';
 import { bedBoard, ensurePracticeAdmissionStaff, registerPatient, reviewIdentity, unitName } from './admission';
 import {
@@ -15,7 +15,7 @@ import {
 import { installTrustedPeer } from './transferTesting';
 import { b64u, derivePairKey, ecdhShared, fromB64u, generateDeviceKeyPair, verificationCode } from '../../lib/transfer/crypto';
 import {
-  buildPairFile, openDataFile, readPairFile, sealDataFile, TransferRefused, type RefuseReason, type Row, type TransferHeader, type TransferPayload,
+  buildPairFile, openDataFile, readPairFile, ROW_FIELDS, sealDataFile, TransferRefused, type RefuseReason, type Row, type TransferHeader, type TransferPayload,
 } from '../../lib/transfer/protocol';
 import { ACTIVE_CLINICAL_POLICY } from '../../config/clinicalPolicy';
 import { IDENTITY_REVIEW_NOTES } from '../../config/admissionPolicy';
@@ -333,6 +333,125 @@ describe('import from a phone (summary first, one transaction, never overwrite)'
 });
 
 /* ------------------------------ Review fixes ------------------------------ */
+
+const sharedOf = (kind: keyof typeof ROW_FIELDS, row: object): Row =>
+  Object.fromEntries(Object.keys(ROW_FIELDS[kind]).filter((k) => (row as Row)[k] !== undefined).map((k) => [k, (row as Row)[k]]));
+const noVitals = { temp_c: null, resp_rate: null, bp_systolic: null, bp_diastolic: null, spo2: null, o2_device: null, o2_flow_lpm: null, pain_0_10: null, glucose_mgdl: null, consciousness: null, weight_kg: null, raw_text: null };
+
+describe('status changes of existing records (R3: forward only, by the device that made the record)', () => {
+  it('the phone marks its own transferred vital entered in error: applied here, old values kept, audited, shown in the history', async () => {
+    await trust();
+    const v = vital('e-mistake', 'pt-01', 'enc-01', 88);
+    await applyImport(db, clock, ADMIN, await prepareImport(db, ADMIN, await phoneFile({ entry: [v.entry], vital_sign: [v.vital] }, { seq: 1 })));
+    const marked = { ...v.entry, status: 'entered-in-error', change_reason: 'Wrong patient' };
+    const prepared = await prepareImport(db, ADMIN, await phoneFile({ entry: [marked], vital_sign: [v.vital] }, { seq: 2 }));
+    expect(prepared.summary).toMatchObject({ statusChanges: 1, conflicts: 0, toImport: 0, rejected: 0 });
+    const res = await applyImport(db, clock, ADMIN, prepared);
+    expect(res).toMatchObject({ statusChanges: 1, conflicts: 0 });
+
+    const row = (await db.entry.get('e-mistake'))!;
+    expect(row).toMatchObject({ status: 'entered-in-error', change_reason: 'Wrong patient', device_id: PHONE, performer_id: 'pr-park', care_time: v.entry.care_time });
+    expect((await db.vital_sign.get('vs-e-mistake'))!.heart_rate).toBe(88);
+    const hist = (await listPatientEntries(db, 'pt-01')).find((x) => x.entry.id === 'e-mistake')!;
+    expect(hist.entry.status).toBe('entered-in-error');
+    const item = (await listConflicts(db)).find((c) => c.row_id === 'e-mistake')!;
+    expect(item).toMatchObject({ kind: 'status_applied', status: 'open', previous: { status: 'confirmed', change_reason: null } });
+    expect(item.text).toMatch(/entered in error/);
+    const audit = await db.audit_log.orderBy('seq').toArray();
+    const applied = audit.filter((r) => r.action === 'transfer_status_applied');
+    expect(applied).toHaveLength(1);
+    expect(applied[0]).toMatchObject({ entity: 'entry/e-mistake' });
+    expect(applied[0]!.before_hash).toBeTruthy(); // the audit row keeps hashes; the old values are in the review item
+    expect((await verifyChain(audit)).ok).toBe(true);
+
+    // The same status again: already here. Back to confirmed (never backwards): a conflict, the laptop keeps its status.
+    expect((await prepareImport(db, ADMIN, await phoneFile({ entry: [marked], vital_sign: [v.vital] }, { seq: 3 }))).summary).toMatchObject({ alreadyHere: 1, statusChanges: 0 });
+    const back = await prepareImport(db, ADMIN, await phoneFile({ entry: [{ ...v.entry }], vital_sign: [v.vital] }, { seq: 4 }));
+    expect(back.summary).toMatchObject({ statusChanges: 0, conflicts: 1 });
+    await applyImport(db, clock, ADMIN, back);
+    expect((await db.entry.get('e-mistake'))!.status).toBe('entered-in-error');
+  });
+
+  it('a status change that also changes a value, or comes in an older file, is not applied', async () => {
+    await trust();
+    const v = vital('e-mixed', 'pt-02', 'enc-02', 70);
+    await applyImport(db, clock, ADMIN, await prepareImport(db, ADMIN, await phoneFile({ entry: [v.entry], vital_sign: [v.vital] }, { seq: 5 })));
+    const corrected = { ...v.entry, status: 'corrected', change_reason: 'Typo' };
+    const withValue = await prepareImport(db, ADMIN, await phoneFile({ entry: [corrected], vital_sign: [{ ...v.vital, heart_rate: 71 }] }, { seq: 6 }));
+    expect(withValue.summary).toMatchObject({ statusChanges: 0, conflicts: 1 });
+    const older = await prepareImport(db, ADMIN, await phoneFile({ entry: [corrected], vital_sign: [v.vital] }, { seq: 4 }));
+    expect(older.summary).toMatchObject({ older: true, statusChanges: 0, olderSkipped: 1 });
+    await applyImport(db, clock, ADMIN, older);
+    expect((await db.entry.get('e-mixed'))!.status).toBe('confirmed');
+    const ok = await prepareImport(db, ADMIN, await phoneFile({ entry: [corrected], vital_sign: [v.vital] }, { seq: 7 }));
+    expect(ok.summary.statusChanges).toBe(1);
+  });
+
+  it('a file trying to change the status of a record made on this laptop: refused or a conflict, never applied', async () => {
+    await trust();
+    const mine = await createEntry(db, clock, NURSE, { type: 'vital_sign', patientId: 'pt-01', careTime: clock.nowIso(), values: { ...noVitals, heart_rate: 77 } });
+    const local = (await db.entry.get(mine.id))!;
+    const child = (await db.vital_sign.where('entry_id').equals(mine.id).first())!;
+    const asIs = { ...sharedOf('entry', local), status: 'entered-in-error', change_reason: 'Not mine' };
+    // As made here (device = this laptop): the whole file is refused.
+    expect(await refusal(prepareImport(db, ADMIN, await phoneFile({ entry: [asIs], vital_sign: [sharedOf('vital_sign', child)] }, { seq: 1 })))).toBe('invalid_payload');
+    // Claiming the phone made it: a conflict for review; the laptop's record keeps its status.
+    const claimed = await prepareImport(db, ADMIN, await phoneFile({ entry: [{ ...asIs, device_id: PHONE }], vital_sign: [sharedOf('vital_sign', child)] }, { seq: 1 }));
+    expect(claimed.summary).toMatchObject({ statusChanges: 0, conflicts: 1 });
+    await applyImport(db, clock, ADMIN, claimed);
+    expect((await db.entry.get(mine.id))!.status).toBe('confirmed');
+    expect((await db.audit_log.toArray()).some((r) => r.action === 'transfer_status_applied')).toBe(false);
+  });
+
+  it('a record this laptop marked entered in error is in the next export with its new status', async () => {
+    await trust();
+    const mine = await createEntry(db, clock, NURSE, { type: 'vital_sign', patientId: 'pt-01', careTime: clock.nowIso(), values: { ...noVitals, heart_rate: 64 } });
+    await markEnteredInError(db, clock, NURSE, mine.id, 'Wrong patient');
+    const out = await exportToPeer(db, clock, ADMIN, V.pairing_id, ME);
+    const { payload } = await openDataFile(out.fileText, { deviceId: PHONE, dataset: 'practice', unit: UNIT, trustedPairKey: () => fromB64u(V.pair_key) });
+    expect(payload.records.entry.find((e) => e.id === mine.id)).toMatchObject({ status: 'entered-in-error', change_reason: 'Wrong patient', device_id: DESK });
+  });
+});
+
+describe('scope of a phone file (R4: provisional registrations only)', () => {
+  it('a new patient that is not a provisional registration is rejected with everything of it, and listed', async () => {
+    await trust();
+    const p = provisional('pt-notprov000000001', '11D');
+    const registered = { ...p.patient, origin: 'admission_registered', identifier_kind: 'hospital_mrn', identity_status: 'not_required', mrn: 'MRN-PHONE-1' };
+    const allergy = { id: 'al-phone-1', patient_id: p.patient.id, substance: 'Penicillin', status: 'active' };
+    const v = vital('e-notprov', p.patient.id, p.encounter.id, 80);
+    const underReview = provisional('pt-review000000001', '11E');
+    const prepared = await prepareImport(db, ADMIN, await phoneFile({
+      patient: [registered, { ...underReview.patient, identity_status: 'under_review' }], encounter: [p.encounter, underReview.encounter], allergy: [allergy], entry: [v.entry], vital_sign: [v.vital],
+    }, { seq: 1 }));
+    expect(prepared.summary).toMatchObject({ toImport: 0, rejected: 6 });
+    const before = await tableCounts();
+    await applyImport(db, clock, ADMIN, prepared);
+    const after = await tableCounts();
+    for (const t of ['patient', 'encounter', 'allergy', 'entry', 'vital_sign'] as const) expect(after[t]).toBe(before[t]);
+    const rejected = (await listConflicts(db)).filter((c) => c.kind === 'rejected');
+    expect(rejected.map((c) => `${c.table}:${c.row_id}`).sort()).toEqual([
+      'allergy:al-phone-1', `encounter:${p.encounter.id}`, `encounter:${underReview.encounter.id}`, 'entry:e-notprov', `patient:${p.patient.id}`, `patient:${underReview.patient.id}`,
+    ].sort());
+  });
+
+  it('new stays and allergies only for provisional patients; never for a patient registered on this laptop', async () => {
+    await trust();
+    const p = provisional('pt-okprov0000000001', '11F');
+    const allergyProv = { id: 'al-prov-1', patient_id: p.patient.id, substance: 'Latex', status: 'active' };
+    const allergySeed = { id: 'al-seed-x', patient_id: 'pt-05', substance: 'Latex', status: 'active' };
+    const stay = { ...p.encounter, id: 'enc-seed-x', patient_id: 'pt-05', bed: null };
+    const prepared = await prepareImport(db, ADMIN, await phoneFile({ patient: [p.patient], encounter: [p.encounter, stay], allergy: [allergyProv, allergySeed] }, { seq: 1 }));
+    expect(prepared.summary).toMatchObject({ toImport: 3, rejected: 2 });
+    await applyImport(db, clock, ADMIN, prepared);
+    expect(await db.allergy.get('al-prov-1')).toBeTruthy();
+    expect(await db.allergy.get('al-seed-x')).toBeUndefined();
+    expect(await db.encounter.get('enc-seed-x')).toBeUndefined();
+    // Later file: an allergy for the provisional patient already on this laptop is accepted.
+    const later = await prepareImport(db, ADMIN, await phoneFile({ allergy: [{ ...allergyProv, id: 'al-prov-2', substance: 'Iodine' }] }, { seq: 2 }));
+    expect(later.summary).toMatchObject({ toImport: 1, rejected: 0 });
+  });
+});
 
 describe('pairing keys (R9)', () => {
   async function request() {

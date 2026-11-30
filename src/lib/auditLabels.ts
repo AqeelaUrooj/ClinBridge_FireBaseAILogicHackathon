@@ -57,6 +57,7 @@ const ACTIONS: Record<string, [label: string, group: AuditGroup, icon: string]> 
   transfer_export: ['Transfer file saved for a phone', 'system', 'upload_file'],
   transfer_import: ['Transfer file imported from a phone', 'system', 'download'],
   transfer_review: ['Transfer review item checked', 'system', 'fact_check'],
+  transfer_status_applied: ['Record status changed by its phone (transfer file)', 'records', 'block'],
 };
 
 export const auditLabel = (action: string): string => ACTIONS[action]?.[0] ?? action;
