@@ -19,7 +19,7 @@ import { RealRecordsPrototypeNotice } from './RealRecordsPrototype';
 export function AdminLayout() {
   const { user } = useSession();
   if (!isAdmin(user)) return <EmptyState icon="lock" text="Admins only." />;
-  const tabs: [string, string][] = [['/admin', 'Readiness'], ['/admin/downtime', 'Downtime'], ['/admin/snapshot', 'Patient list'], ['/admin/staff', 'Staff'], ['/admin/devices', 'Laptops'], ['/admin/audit', 'Change log'], ['/admin/backup', 'Backup'], ['/admin/settings', 'Settings']];
+  const tabs: [string, string][] = [['/admin', 'Readiness'], ['/admin/downtime', 'Downtime'], ['/admin/snapshot', 'Patient list'], ['/admin/staff', 'Staff'], ['/admin/devices', 'Laptops'], ['/admin/transfer', 'Device transfer'], ['/admin/audit', 'Change log'], ['/admin/backup', 'Backup'], ['/admin/settings', 'Settings']];
   return (
     <>
       <PageTitle>Admin</PageTitle>
