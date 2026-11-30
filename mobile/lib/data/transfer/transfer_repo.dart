@@ -22,31 +22,53 @@ const String kPracticeDataset = 'practice';
 
 /* ------------------------------ Shared schema fields (src/db/schema.ts) ------------------------------ */
 
-const Map<String, List<String>> kSharedFields = {
-  'patient': ['id', 'mrn', 'family_name', 'given_name', 'birth_date', 'sex', 'wristband_barcode', 'origin', 'identifier_kind', 'identity_status', 'allergy_status'],
-  'encounter': [
-    'id', 'patient_id', 'visit_number', 'unit', 'bed', 'admit_time', 'attending', 'code_status', 'diet', 'isolation', 'height_cm', 'weight_kg', 'status',
-    'admission_type', 'admit_reason', 'room', 'responsible_nurse_id', 'location_history', 'discharge_time', 'discharge_destination', 'discharge_reason',
-  ],
-  'allergy': ['id', 'patient_id', 'substance', 'reaction', 'severity', 'status'],
-  'practitioner': ['id', 'name', 'initials', 'role', 'active'],
-  'entry': [
-    'id', 'type', 'patient_id', 'encounter_id', 'care_time', 'entry_time', 'scheduled_time', 'counter', 'device_id', 'performer_id', 'enterer_id',
-    'raw_input_kind', 'raw_input_ref', 'ai_proposal', 'inference_source', 'confirmed', 'confirmed_by', 'confirmed_at', 'status', 'supersedes_id', 'photo_check', 'change_reason',
-  ],
-  'vital_sign': ['id', 'entry_id', 'temp_c', 'heart_rate', 'resp_rate', 'bp_systolic', 'bp_diastolic', 'spo2', 'o2_device', 'o2_flow_lpm', 'pain_0_10', 'glucose_mgdl', 'consciousness', 'weight_kg', 'raw_text'],
+/// Optional enum: absent, null or one of [values].
+class _Opt {
+  final List<String> values;
+  const _Opt(this.values);
+}
+
+const _role = ['RN', 'LPN', 'admin', 'admission'];
+const _identity = ['not_required', 'pending_verification', 'under_review', 'reconciled'];
+
+/// Field rules per record kind, the same as the desktop's ROW_FIELDS (src/lib/transfer/protocol.ts). A String rule ending in
+/// `?` may be absent or null; a List is a required enum; an [_Opt] is an optional enum.
+const Map<String, Map<String, Object>> kRowSpec = {
+  'patient': {
+    'id': 'id', 'mrn': 'str', 'family_name': 'str', 'given_name': 'str', 'birth_date': 'date', 'sex': ['male', 'female', 'other', 'unknown'],
+    'wristband_barcode': 'str?', 'origin': _Opt(['hospital_list', 'practice_seed', 'admission_registered', 'nurse_provisional']),
+    'identifier_kind': _Opt(['hospital_mrn', 'local_temporary']), 'identity_status': _Opt(_identity),
+    'allergy_status': _Opt(['documented', 'none_known', 'unknown', 'not_assessed']),
+  },
+  'encounter': {
+    'id': 'id', 'patient_id': 'id', 'visit_number': 'str', 'unit': 'str', 'bed': 'str?', 'admit_time': 'iso', 'attending': 'str?', 'code_status': 'str?',
+    'diet': 'str?', 'isolation': 'str?', 'height_cm': 'num?', 'weight_kg': 'num?', 'status': _Opt(['active', 'discharged']), 'admission_type': 'str?',
+    'admit_reason': 'str?', 'room': 'str?', 'responsible_nurse_id': 'str?', 'location_history': 'arr?', 'discharge_time': 'iso?',
+    'discharge_destination': 'str?', 'discharge_reason': 'str?',
+  },
+  'allergy': {'id': 'id', 'patient_id': 'id', 'substance': 'str', 'reaction': 'str?', 'severity': _Opt(['mild', 'moderate', 'severe']), 'status': ['active', 'inactive', 'resolved']},
+  // Never pin_hash: a practitioner row carries only these five fields.
+  'practitioner': {'id': 'id', 'name': 'str', 'initials': 'str', 'role': _role, 'active': 'bool'},
+  'entry': {
+    'id': 'id', 'type': ['vital_sign'], 'patient_id': 'id', 'encounter_id': 'id', 'care_time': 'iso', 'entry_time': 'iso', 'scheduled_time': 'iso?', 'counter': 'int',
+    'device_id': 'id', 'performer_id': 'id', 'enterer_id': 'str?', 'raw_input_kind': ['typed', 'photo'], 'raw_input_ref': 'str', 'ai_proposal': 'obj?',
+    'inference_source': _Opt(['on_device', 'in_cloud']), 'confirmed': 'obj?', 'confirmed_by': 'str?', 'confirmed_at': 'iso?',
+    'status': ['confirmed', 'corrected', 'entered-in-error'], 'supersedes_id': 'str?', 'photo_check': 'obj?', 'change_reason': 'str?',
+  },
+  'vital_sign': {
+    'id': 'id', 'entry_id': 'id', 'temp_c': 'num?', 'heart_rate': 'num?', 'resp_rate': 'num?', 'bp_systolic': 'num?', 'bp_diastolic': 'num?', 'spo2': 'num?',
+    'o2_device': 'str?', 'o2_flow_lpm': 'num?', 'pain_0_10': 'num?', 'glucose_mgdl': 'num?', 'consciousness': 'str?', 'weight_kg': 'num?', 'raw_text': 'str?',
+  },
 };
+
+/// Shared schema field names per table, in schema order.
+final Map<String, List<String>> kSharedFields = {for (final e in kRowSpec.entries) e.key: e.value.keys.toList()};
 
 const List<String> kRecordTables = ['patient', 'encounter', 'allergy', 'practitioner', 'entry', 'vital_sign'];
 
-Object? _dropNulls(Object? v) {
-  if (v is Map) return {for (final e in v.entries) if (e.value != null) e.key as String: _dropNulls(e.value)};
-  if (v is List) return [for (final x in v) _dropNulls(x)];
-  return v;
-}
-
-/// Content of a row for "same or different": canonical JSON of the shared schema fields. A missing field and null are the same.
-String rowContent(String table, Doc row) => canonicalJson({for (final k in kSharedFields[table]!) if (row[k] != null) k: _dropNulls(row[k])});
+/// Content of a row for "same or different", compared as the desktop does: canonical JSON of the shared schema fields; an
+/// absent top-level field counts as null; nested values are compared as they are.
+String rowContent(String table, Doc row) => canonicalJson({for (final k in kSharedFields[table]!) k: row[k]});
 
 /// Only the shared schema fields (what a file carries).
 Doc sharedRow(String table, Doc row) => {for (final k in kSharedFields[table]!) if (row.containsKey(k)) k: row[k]};
@@ -141,23 +163,35 @@ void confirmPairing(Ctx c, String pairingId, {required bool match}) => c.store.t
       if (row == null || Peer(row).status != 'pending') throw const AppError('There is no pairing waiting for the code check.');
       final now = c.clock.nowIso();
       if (!match) {
-        s.put('m_transfer_peer', {...row, 'status': 'cancelled', 'pair_key': null, 'closed_at': now});
+        s.put('m_transfer_peer', {...row, 'status': 'cancelled', 'own_private_key': null, 'pair_key': null, 'closed_at': now});
         c.audit('transfer_pair_cancelled', 'transfer/$pairingId', {'reason': 'codes_differ'});
         return;
       }
+      for (final p in listPeers(s).where((p) => p.id != pairingId && p.status == 'requested')) {
+        s.put('m_transfer_peer', {...p.m, 'status': 'cancelled', 'own_private_key': null, 'pair_key': null, 'closed_at': now});
+      }
       for (final p in listPeers(s).where((p) => p.trusted)) {
-        s.put('m_transfer_peer', {...p.m, 'status': 'removed', 'pair_key': null, 'closed_at': now});
+        s.put('m_transfer_peer', {...p.m, 'status': 'removed', 'own_private_key': null, 'pair_key': null, 'closed_at': now});
         c.audit('transfer_peer_removed', 'transfer/${p.id}', {'reason': 'replaced', 'peer_device_id': p.deviceId});
       }
       s.put('m_transfer_peer', {...row, 'status': 'trusted', 'trusted_at': now, 'trusted_by': c.userId});
       c.audit('transfer_pair_trusted', 'transfer/$pairingId', {'peer_device_id': row['device_id'], 'peer_label': row['label'], 'sas_compared': true});
     });
 
+/// An admin stops a pairing that was started here but not trusted yet. The private key and any pair key are deleted.
+void cancelPairing(Ctx c, String pairingId) => c.store.tx(() {
+      c.admin();
+      final row = c.store.get('m_transfer_peer', pairingId);
+      if (row == null || !const ['requested', 'pending'].contains(row['status'])) throw const AppError('There is no pairing to cancel.');
+      c.store.put('m_transfer_peer', {...row, 'status': 'cancelled', 'own_private_key': null, 'pair_key': null, 'closed_at': c.clock.nowIso()});
+      c.audit('transfer_pair_cancelled', 'transfer/$pairingId', {'reason': 'cancelled_by_admin'});
+    });
+
 void removePeer(Ctx c, String pairingId) => c.store.tx(() {
       c.admin();
       final row = c.store.get('m_transfer_peer', pairingId);
       if (row == null || !Peer(row).trusted) throw const AppError('This desktop is not paired.');
-      c.store.put('m_transfer_peer', {...row, 'status': 'removed', 'pair_key': null, 'closed_at': c.clock.nowIso()});
+      c.store.put('m_transfer_peer', {...row, 'status': 'removed', 'own_private_key': null, 'pair_key': null, 'closed_at': c.clock.nowIso()});
       c.audit('transfer_peer_removed', 'transfer/$pairingId', {'reason': 'removed_by_admin', 'peer_device_id': row['device_id']});
     });
 
@@ -206,7 +240,16 @@ String asOfText(String iso) {
 
 class ImportOutcome {
   int patientsNew = 0, patientsUpdated = 0, encountersNew = 0, encountersUpdated = 0, allergiesNew = 0, allergiesUpdated = 0;
-  int practitionersNew = 0, observationsNew = 0, already = 0, notApplied = 0, reconciled = 0;
+  int practitionersNew = 0, observationsNew = 0, already = 0, notApplied = 0, reconciled = 0, statusApplied = 0;
+
+  /// Status changes of existing entries applied by this import (author device only, forward only).
+  final List<Doc> statusChanges = [];
+
+  /// A phone incident with the desktop's id (shared seed or an earlier copy) taken over as the desktop's incident.
+  String? adoptedIncident;
+
+  /// Latest time among the rows this import really applied (ms since epoch; 0 = none).
+  int latestApplied = 0;
 
   /// none | applied | not_newer | older_file
   String downtime = 'none';
@@ -215,12 +258,13 @@ class ImportOutcome {
 
   int get conflicts => items.where((i) => i['kind'] != 'rejected').length;
   int get rejected => items.where((i) => i['kind'] == 'rejected').length;
-  int get imported => patientsNew + patientsUpdated + encountersNew + encountersUpdated + allergiesNew + allergiesUpdated + practitionersNew + observationsNew + reconciled;
+  int get imported => patientsNew + patientsUpdated + encountersNew + encountersUpdated + allergiesNew + allergiesUpdated + practitionersNew + observationsNew + reconciled + statusApplied;
 
   Doc toJson() => {
         'patients_new': patientsNew, 'patients_updated': patientsUpdated, 'encounters_new': encountersNew, 'encounters_updated': encountersUpdated,
         'allergies_new': allergiesNew, 'allergies_updated': allergiesUpdated, 'practitioners_new': practitionersNew, 'observations_new': observationsNew,
-        'already': already, 'not_applied': notApplied, 'reconciled': reconciled, 'conflicts': conflicts, 'rejected': rejected, 'downtime': downtime,
+        'already': already, 'not_applied': notApplied, 'reconciled': reconciled, 'status_applied': statusApplied, 'conflicts': conflicts, 'rejected': rejected,
+        'downtime': downtime, if (adoptedIncident != null) 'adopted_incident': adoptedIncident,
       };
 }
 
@@ -237,32 +281,9 @@ class ImportPreview {
   int get observations => (payload['records'] as Map)['entry'].length as int;
 }
 
-/// Latest time the file carries (admissions, record times, downtime changes). The Practice clock is moved past it on import,
-/// so a person never charts before an imported admission. Validated times only (validatePayload ran before).
-int latestIncomingTime(ImportPreview p) {
-  var max = 0;
-  void take(Object? iso) {
-    if (iso is! String || iso.isEmpty) return;
-    final t = DateTime.tryParse(iso)?.millisecondsSinceEpoch;
-    if (t != null && t > max) max = t;
-  }
-
-  final r = p.payload['records'] as Map;
-  for (final e in r['encounter'] as List) {
-    take((e as Map)['admit_time']);
-  }
-  for (final e in r['entry'] as List) {
-    take((e as Map)['care_time']);
-    take(e['entry_time']);
-  }
-  final d = p.payload['downtime'];
-  if (d is Map) {
-    for (final k in const ['declared_at', 'network_cleared_at', 'ended_at', 'changed_at']) {
-      take(d[k]);
-    }
-  }
-  return max;
-}
+/// Latest time among the rows this import applied (admissions, records, downtime changes; not rejected rows, not rows
+/// skipped as older). The Practice clock is moved past it, so a person never charts before an imported admission.
+int latestIncomingTime(ImportOutcome o) => o.latestApplied;
 
 class _Rollback implements Exception {
   final ImportOutcome outcome;
@@ -281,7 +302,6 @@ ImportPreview inspectImport(Store s, String text, {required String deviceId, req
   validatePayload(h, payload);
   final done = s.get('m_transfer_log', 'in/${h.packageId}');
   if (done != null) throw TransferRefused(Refusal.alreadyImported, 'Already imported on ${asOfText(done['at'] as String)}. Nothing was changed.');
-  if (h.sourcePlatform != 'desktop' && payload['downtime'] != null) throw TransferRefused(Refusal.notAuthority);
   final older = h.seq! <= peer.seqIn;
   // The summary is the real import inside a transaction that is always rolled back: what is shown is what will happen.
   late final ImportOutcome plan;
@@ -319,37 +339,133 @@ ImportOutcome applyImport(Ctx c, ImportPreview p, {required String wallIso}) => 
         'unsupported': p.unsupported,
       });
       c.audit('transfer_import', 'transfer/${h.packageId}', {'peer_device_id': h.sourceDeviceId, 'seq': h.seq, 'older': older, ...out.toJson()});
+      for (final ch in out.statusChanges) {
+        c.audit('transfer_status_applied', 'entry/${ch['entry_id']}', {...ch, 'package_id': h.packageId, 'peer_device_id': h.sourceDeviceId});
+      }
       return out;
     });
 
-/// Structure of the decrypted payload (§4). A broken structure refuses the whole file; a bad single row is rejected and listed.
+/* ------------------------------ Payload checks (§4): the same rules as the desktop's validatePayload ------------------------------ */
+
+const int kTransferMaxRows = 50000;
+const int _maxString = 8000, _maxId = 128;
+final _isoStart = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}');
+final _dateOnly = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+final _unsupportedKey = RegExp(r'^[a-z_]{1,40}$');
+
+bool _isIso(Object? v) => v is String && v.length <= 40 && _isoStart.hasMatch(v) && DateTime.tryParse(v) != null;
+bool _isDate(Object? v) => v is String && _dateOnly.hasMatch(v) && DateTime.tryParse(v) != null;
+bool _isStr(Object? v, [int max = _maxString]) => v is String && v.length <= max;
+bool _nonEmpty(Object? v, [int max = _maxId]) => v is String && v.trim().isNotEmpty && v.length <= max;
+bool _isInt(Object? v) => (v is int && v >= 0) || (v is double && v.isFinite && v == v.truncateToDouble() && v >= 0);
+bool _exactKeys(Map m, List<String> keys) => keys.every(m.containsKey) && m.keys.every(keys.contains);
+
+bool _fieldOk(Object rule, Object? v) {
+  if (rule is List) return rule.contains(v);
+  if (rule is _Opt) return v == null || rule.values.contains(v);
+  return switch (rule as String) {
+    'id' => _nonEmpty(v),
+    'str' => _isStr(v),
+    'str?' => v == null || _isStr(v),
+    'num?' => v == null || (v is num && v.isFinite),
+    'int' => _isInt(v),
+    'bool' => v is bool,
+    'obj?' => v == null || (v is Map && jsonEncode(v).length <= _maxString * 4),
+    'arr?' => v == null || (v is List && v.length <= 200 && v.every((x) => x is Map)),
+    'iso' => _isIso(v),
+    'iso?' => v == null || _isIso(v),
+    'date' => _isDate(v),
+    _ => false,
+  };
+}
+
+bool _optional(Object rule) => rule is _Opt || (rule is String && rule.endsWith('?'));
+
+Never _bad([String? why]) => throw TransferRefused(Refusal.invalidPayload, why == null ? null : '$why Nothing was changed.');
+
+/// One row: only the shared fields of its kind (an unknown field, a PIN hash included, refuses the whole file), each valid.
+void validateRow(String kind, Object? row) {
+  if (row is! Map) _bad('A $kind row is not readable.');
+  final spec = kRowSpec[kind]!;
+  for (final k in row.keys) {
+    if (!spec.containsKey(k)) _bad(k == 'pin_hash' ? 'A staff row carries a PIN hash.' : 'Unknown field "$k" in a $kind row.');
+  }
+  for (final e in spec.entries) {
+    if (!row.containsKey(e.key) && !_optional(e.value)) _bad('A $kind row has no "${e.key}".');
+    if (!_fieldOk(e.value, row[e.key])) _bad('Field "${e.key}" of a $kind row is not valid.');
+  }
+}
+
+const _downtimeKeys = ['incident_id', 'phase', 'revision', 'declared_at', 'declared_by', 'network_cleared_at', 'cleared_by', 'ended_at', 'changed_at', 'changed_by'];
+const _reconKeys = ['patient_id', 'identity_status', 'mrn', 'identifier_kind', 'reviewed_by', 'reviewed_at'];
+const _phaseFor = {1: 'down', 2: 'online', 3: 'ended'};
+
+/// down = revision 1, online = 2, ended = 3, with the times each one needs.
+void validateDowntime(Object? d) {
+  const why = 'The downtime state is not valid.';
+  if (d is! Map || !_exactKeys(d, _downtimeKeys)) _bad(why);
+  final rev = d['revision'];
+  final ok = _nonEmpty(d['incident_id']) && rev is int && _phaseFor.containsKey(rev) && d['phase'] == _phaseFor[rev] &&
+      _isIso(d['declared_at']) && _nonEmpty(d['declared_by']) && _isIso(d['changed_at']) && _nonEmpty(d['changed_by']) &&
+      (d['network_cleared_at'] == null || _isIso(d['network_cleared_at'])) && (d['cleared_by'] == null || _nonEmpty(d['cleared_by'])) &&
+      (d['ended_at'] == null || _isIso(d['ended_at'])) &&
+      (rev != 1 || (d['network_cleared_at'] == null && d['ended_at'] == null)) &&
+      (rev != 2 || (d['network_cleared_at'] != null && d['ended_at'] == null)) &&
+      (rev != 3 || d['ended_at'] != null);
+  if (!ok) _bad(why);
+}
+
+void _validateReconciliation(Object? r) {
+  final ok = r is Map && _exactKeys(r, _reconKeys) && _nonEmpty(r['patient_id']) && _identity.contains(r['identity_status']) && _isStr(r['mrn'], _maxId) &&
+      (r['identifier_kind'] == 'hospital_mrn' || r['identifier_kind'] == 'local_temporary') && _nonEmpty(r['reviewed_by']) && _isIso(r['reviewed_at']);
+  if (!ok) _bad('An identity review result is not valid.');
+}
+
+/// The decrypted payload, checked as the desktop checks it. Any failure refuses the whole file and changes nothing.
 void validatePayload(TransferHeader h, Doc p) {
-  Never bad() => throw TransferRefused(Refusal.invalidPayload);
-  if (p['protocol'] != kTransferProtocol || p['package_id'] != h.packageId) bad();
+  if (!_exactKeys(p, const ['protocol', 'package_id', 'records', 'downtime', 'reconciliations', 'unsupported'])) _bad();
+  if (p['protocol'] != kTransferProtocol) throw TransferRefused(Refusal.protocol);
+  if (p['package_id'] != h.packageId) _bad('The package id does not match the header.');
   final records = p['records'];
-  if (records is! Map) bad();
-  for (final t in kRecordTables) {
-    final list = records[t];
-    if (list is! List) bad();
-    for (final r in list) {
-      if (r is! Map || r['id'] is! String || (r['id'] as String).isEmpty) bad();
+  if (records is! Map || !_exactKeys(records, kRecordTables)) _bad('Unknown or missing record kinds.');
+  var total = 0;
+  for (final k in kRecordTables) {
+    final list = records[k];
+    if (list is! List) _bad('"$k" is not a list.');
+    total += list.length;
+    final seen = <String>{};
+    for (final row in list) {
+      validateRow(k, row);
+      if (!seen.add((row as Map)['id'] as String)) _bad('A $k id appears twice.');
     }
   }
-  if (p['reconciliations'] != null && p['reconciliations'] is! List) bad();
-  for (final r in (p['reconciliations'] as List?) ?? const []) {
-    if (r is! Map || r['patient_id'] is! String) bad();
+  if (total > kTransferMaxRows) throw TransferRefused(Refusal.tooLarge);
+  final entries = (records['entry'] as List).cast<Map>(), vitals = (records['vital_sign'] as List).cast<Map>();
+  final entryIds = {for (final e in entries) e['id']};
+  final childOf = <Object?, int>{};
+  for (final v in vitals) {
+    if (!entryIds.contains(v['entry_id'])) _bad('A vital sign row has no record.');
+    childOf[v['entry_id']] = (childOf[v['entry_id']] ?? 0) + 1;
   }
-  if (p['unsupported'] != null && p['unsupported'] is! Map) bad();
-  final d = p['downtime'];
-  if (d != null) {
-    if (d is! Map || d['incident_id'] is! String || d['revision'] is! int || !kDesktopPhase.containsKey(d['phase']) || d['declared_at'] is! String) bad();
-    if (DateTime.tryParse(d['declared_at'] as String) == null) bad();
+  for (final e in entries) {
+    if (childOf[e['id']] != 1) _bad('A record has no vital sign row, or more than one.');
+    if (e['device_id'] != h.sourceDeviceId) _bad('A record was not made on the device that wrote the file.');
+  }
+  if (p['downtime'] != null) {
+    if (h.sourcePlatform != 'desktop') throw TransferRefused(Refusal.notAuthority);
+    validateDowntime(p['downtime']);
+  }
+  final recon = p['reconciliations'];
+  if (recon is! List) _bad();
+  if (h.sourcePlatform != 'desktop' && recon.isNotEmpty) _bad('A phone file cannot carry identity review results.');
+  recon.forEach(_validateReconciliation);
+  final un = p['unsupported'];
+  if (un is! Map || !un.entries.every((e) => e.key is String && _unsupportedKey.hasMatch(e.key as String) && e.value is int && (e.value as int) >= 0)) {
+    _bad('The list of records not included is not valid.');
   }
 }
 
 List<Doc> _list(Doc payload, String t) => [for (final r in ((payload['records'] as Map)[t] as List)) (r as Map).cast<String, Object?>()];
-
-bool _str(Doc r, List<String> keys) => keys.every((k) => r[k] is String && (r[k] as String).isNotEmpty);
 
 bool _active(Doc enc) => (enc['status'] == null || enc['status'] == 'active') && enc['discharge_time'] == null;
 
@@ -366,8 +482,13 @@ ImportOutcome _apply(Store s, TransferHeader h, Doc payload, {required bool olde
       });
   void item(String kind, String table, String id, String text, {Object? incoming, String? localId}) =>
       out.items.add({'kind': kind, 'table': table, 'row_id': id, 'text': text, 'incoming': incoming, 'local_id': localId});
+  void applied(Object? iso) {
+    final t = iso is String ? DateTime.tryParse(iso)?.millisecondsSinceEpoch : null;
+    if (t != null && t > out.latestApplied) out.latestApplied = t;
+  }
 
-  /// Desktop is the authority for admission data on the phone: the row is updated and the old values are kept.
+  /// Desktop is the authority for admission data on the phone: the shared fields are replaced (a field absent in the
+  /// incoming row becomes absent here) and the old values are kept in the change record.
   String upsert(String table, Doc row) {
     final id = row['id'] as String;
     final cur = s.get(table, id);
@@ -384,7 +505,8 @@ ImportOutcome _apply(Store s, TransferHeader h, Doc payload, {required bool olde
       out.notApplied++;
       return 'older';
     }
-    final next = {...cur, ...row};
+    final shared = kSharedFields[table]!;
+    final next = {for (final e in cur.entries) if (!shared.contains(e.key)) e.key: e.value, ...row};
     s.put(table, next);
     change(table, id, cur, next);
     origin(table, id, 'updated');
@@ -393,10 +515,6 @@ ImportOutcome _apply(Store s, TransferHeader h, Doc payload, {required bool olde
 
   // Practitioners: unknown = inactive with an empty PIN hash (shown as author, cannot sign in). Known: unchanged.
   for (final r in _list(payload, 'practitioner')) {
-    if (!_str(r, ['name', 'initials', 'role'])) {
-      item('rejected', 'practitioner', r['id'] as String, 'Staff row without a name or role');
-      continue;
-    }
     if (s.get('practitioner', r['id'] as String) != null) {
       out.already++;
       continue;
@@ -409,12 +527,7 @@ ImportOutcome _apply(Store s, TransferHeader h, Doc payload, {required bool olde
   // Patients.
   for (final r in _list(payload, 'patient')) {
     final id = r['id'] as String;
-    if (!_str(r, ['mrn', 'family_name', 'given_name', 'birth_date', 'sex'])) {
-      item('rejected', 'patient', id, 'Patient row without name, birth date or identifier');
-      continue;
-    }
-    final isNew = s.get('patient', id) == null;
-    if (isNew) {
+    if (s.get('patient', id) == null) {
       final twin = s.all('patient').where((p) => p['id'] != id && _norm(p['family_name']) == _norm(r['family_name']) && _norm(p['given_name']) == _norm(r['given_name']) && p['birth_date'] == r['birth_date']).firstOrNull;
       if (twin != null) item('duplicate', 'patient', id, 'Possible duplicate: ${r['given_name']} ${r['family_name']}, ${r['birth_date']}', incoming: r, localId: twin['id'] as String);
     }
@@ -429,13 +542,14 @@ ImportOutcome _apply(Store s, TransferHeader h, Doc payload, {required bool olde
   // Encounters and allergies: the patient must be here (or have arrived with this file).
   for (final r in _list(payload, 'encounter')) {
     final id = r['id'] as String;
-    if (!_str(r, ['patient_id', 'visit_number', 'unit', 'admit_time']) || s.get('patient', r['patient_id'] as String) == null) {
+    if (s.get('patient', r['patient_id'] as String) == null) {
       item('rejected', 'encounter', id, 'Stay of a patient who is not on this phone or in the file', incoming: r);
       continue;
     }
     final res = upsert('encounter', r);
     if (res == 'new') out.encountersNew++;
     if (res == 'updated') out.encountersUpdated++;
+    if (res == 'new' || res == 'updated') applied(r['admit_time']);
     if ((res == 'new' || res == 'updated') && _active(r) && r['bed'] != null) {
       final other = s.all('encounter').where((e) => e['id'] != id && e['patient_id'] != r['patient_id'] && _active(e) && e['unit'] == r['unit'] && e['bed'] == r['bed']).firstOrNull;
       if (other != null) item('bed', 'encounter', id, 'Bed ${r['bed']} has another patient on this phone', incoming: r, localId: other['id'] as String);
@@ -443,7 +557,7 @@ ImportOutcome _apply(Store s, TransferHeader h, Doc payload, {required bool olde
   }
   for (final r in _list(payload, 'allergy')) {
     final id = r['id'] as String;
-    if (!_str(r, ['patient_id', 'substance', 'status']) || s.get('patient', r['patient_id'] as String) == null) {
+    if (s.get('patient', r['patient_id'] as String) == null) {
       item('rejected', 'allergy', id, 'Allergy of a patient who is not on this phone or in the file', incoming: r);
       continue;
     }
@@ -452,41 +566,32 @@ ImportOutcome _apply(Store s, TransferHeader h, Doc payload, {required bool olde
     if (res == 'updated') out.allergiesUpdated++;
   }
 
-  // Vital-sign entries: never overwritten. A different version goes to the conflict list.
-  final vitals = <String, List<Doc>>{};
-  for (final v in _list(payload, 'vital_sign')) {
-    vitals.putIfAbsent('${v['entry_id']}', () => []).add(v);
-  }
-  final entryIds = <String>{};
+  // Vital-sign entries: never overwritten. Only a forward status change by the authoring device is applied; any other
+  // difference goes to the conflict list. (Structure was checked: one values row per entry, made on the source device.)
+  final vitals = {for (final v in _list(payload, 'vital_sign')) v['entry_id'] as String: v};
   for (final e in _list(payload, 'entry')) {
     final id = e['id'] as String;
-    entryIds.add(id);
-    final kids = vitals[id] ?? const [];
-    final enc = e['encounter_id'] is String ? s.get('encounter', e['encounter_id'] as String) : null;
-    String? why;
-    if (e['type'] != 'vital_sign') {
-      why = 'Not a vital-sign record (not supported in this version)';
-    } else if (e['status'] == 'draft' || !const ['confirmed', 'corrected', 'entered-in-error'].contains(e['status'])) {
-      why = 'Not a confirmed record';
-    } else if (!_str(e, ['patient_id', 'encounter_id', 'care_time', 'entry_time', 'device_id', 'performer_id', 'raw_input_kind', 'raw_input_ref']) || e['counter'] is! int) {
-      why = 'Record with missing fields';
-    } else if (s.get('patient', e['patient_id'] as String) == null || enc == null || enc['patient_id'] != e['patient_id']) {
-      why = 'Observation of a patient or stay that is not on this phone or in the file';
-    } else if (kids.length != 1) {
-      why = 'Observation without its values';
-    }
-    if (why != null) {
-      item('rejected', 'entry', id, why, incoming: {'entry': e, 'vital_sign': kids});
+    final child = vitals[id]!;
+    final enc = s.get('encounter', e['encounter_id'] as String);
+    if (s.get('patient', e['patient_id'] as String) == null || enc == null || enc['patient_id'] != e['patient_id']) {
+      item('rejected', 'entry', id, 'Observation of a patient or stay that is not on this phone or in the file', incoming: {'entry': e, 'vital_sign': child});
       continue;
     }
-    final child = kids.single;
     final cur = s.get('entry', id);
     if (cur != null) {
       final curChild = s.where('vital_sign', 'entry_id', id).firstOrNull;
-      if (rowContent('entry', cur) == rowContent('entry', e) && curChild != null && rowContent('vital_sign', curChild) == rowContent('vital_sign', child)) {
+      final sameChild = curChild != null && rowContent('vital_sign', curChild) == rowContent('vital_sign', child);
+      if (sameChild && rowContent('entry', cur) == rowContent('entry', e)) {
         out.already++;
       } else if (older) {
         out.notApplied++;
+      } else if (sameChild && isForwardStatusChange(cur, e, h.sourceDeviceId)) {
+        final next = {...cur, 'status': e['status'], 'change_reason': e['change_reason']};
+        s.put('entry', next);
+        change('entry', id, cur, next);
+        origin('entry', id, 'status');
+        out.statusApplied++;
+        out.statusChanges.add({'entry_id': id, 'from': cur['status'], 'to': e['status'], 'change_reason': e['change_reason']});
       } else {
         item('conflict', 'entry', id, 'Observation differs from the one on this phone. The phone keeps its own.', incoming: {'entry': e, 'vital_sign': child}, localId: id);
       }
@@ -502,9 +607,8 @@ ImportOutcome _apply(Store s, TransferHeader h, Doc payload, {required bool olde
     origin('entry', id, 'inserted');
     origin('vital_sign', child['id'] as String, 'inserted');
     out.observationsNew++;
-  }
-  for (final v in _list(payload, 'vital_sign')) {
-    if (!entryIds.contains(v['entry_id'])) item('rejected', 'vital_sign', v['id'] as String, 'Values without their observation', incoming: v);
+    applied(e['care_time']);
+    applied(e['entry_time']);
   }
 
   // Identity reconciliations of the desktop: identity fields of that same patient id only.
@@ -543,11 +647,23 @@ ImportOutcome _apply(Store s, TransferHeader h, Doc payload, {required bool olde
     } else if (!_newerStatus(receivedStatus(s), d)) {
       out.downtime = 'not_newer';
     } else {
-      _mirror(s, h, d, change: change, wallIso: wallIso);
+      out.adoptedIncident = _mirror(s, h, d, change: change, wallIso: wallIso);
       out.downtime = 'applied';
+      for (final k in const ['declared_at', 'network_cleared_at', 'ended_at', 'changed_at']) {
+        applied(d[k]);
+      }
     }
   }
   return out;
+}
+
+/// A status change of an existing entry that the file may apply: written by the entry's authoring device, forward only
+/// (confirmed → corrected or entered-in-error), and every other shared field the same.
+bool isForwardStatusChange(Doc cur, Doc incoming, String sourceDeviceId) {
+  if (cur['device_id'] != sourceDeviceId || incoming['device_id'] != sourceDeviceId) return false;
+  if (cur['status'] != 'confirmed' || !const ['corrected', 'entered-in-error'].contains(incoming['status'])) return false;
+  Doc rest(Doc r) => {for (final k in kSharedFields['entry']!) if (k != 'status' && k != 'change_reason') k: r[k]};
+  return canonicalJson(rest(cur)) == canonicalJson(rest(incoming));
 }
 
 /// Newer = no status yet, a different incident declared later, or the same incident with a higher revision.
@@ -557,7 +673,10 @@ bool _newerStatus(Doc? cur, Doc d) {
   return ms(d['declared_at'] as String) > ms(cur['declared_at'] as String);
 }
 
-void _mirror(Store s, TransferHeader h, Doc d, {required void Function(String, String, Doc, Doc) change, required String wallIso}) {
+/// Stores the received status and mirrors it into downtime_event. A phone incident with the same id that is not marked as
+/// the desktop's (both seeds hold dt-2026-11-14; or an earlier copy) is the same incident: it is taken over as the desktop's,
+/// its old values kept in the change record. Returns that incident id when one was taken over.
+String? _mirror(Store s, TransferHeader h, Doc d, {required void Function(String, String, Doc, Doc) change, required String wallIso}) {
   final id = d['incident_id'] as String, phase = d['phase'] as String;
   final changedAt = (d['changed_at'] as String?) ?? d['declared_at'] as String;
   final status = {
@@ -570,12 +689,13 @@ void _mirror(Store s, TransferHeader h, Doc d, {required void Function(String, S
   if (before != null) change('m_transfer_status', 'desktop', before, status);
 
   final cur = s.get('downtime_event', id);
-  if (cur != null && cur['source'] != 'desktop') throw TransferRefused(Refusal.invalidPayload, 'The desktop incident id is already used by this phone. Nothing was changed.');
+  final adopted = cur != null && cur['source'] != 'desktop';
   final row = <String, Object?>{
     ...?cur,
     'id': id, 'declared_at': d['declared_at'], 'declared_by': d['declared_by'] ?? 'desktop',
     'network_cleared_at': phase == 'down' ? null : (d['network_cleared_at'] ?? changedAt), 'cleared_by': phase == 'down' ? null : (d['cleared_by'] ?? d['changed_by']),
     'ended_at': phase == 'ended' ? (d['ended_at'] ?? changedAt) : null, 'source': 'desktop', 'revision': d['revision'], 'package_id': h.packageId,
+    if (adopted) 'adopted_from_phone': true,
   };
   s.put('downtime_event', row);
   if (cur != null) change('downtime_event', id, cur, row);
@@ -585,6 +705,7 @@ void _mirror(Store s, TransferHeader h, Doc d, {required void Function(String, S
     s.put('downtime_event', next);
     change('downtime_event', old['id'] as String, old, next);
   }
+  return adopted ? id : null;
 }
 
 /* ------------------------------ Export (§4 Android → desktop) ------------------------------ */
@@ -647,7 +768,10 @@ int recordsPending(Store s, String deviceId) {
   return exportableVitals(s, deviceId).where((x) => !sent.contains(_entryHash(x.$1, x.$2))).length;
 }
 
-/// Builds the encrypted file for the paired desktop. Nothing is recorded until the file was really saved ([recordExport]).
+const String kExportTooLarge = 'The file would be larger than 20 MB. Transfer more often so each file stays smaller. Nothing was saved.';
+
+/// Builds the encrypted file for the paired desktop. Only its sequence number is reserved here; the history and the audit
+/// row are written once the file was really saved ([recordExport]).
 ExportPackage buildExport(Ctx c, {required String unit, required DateTime wallUtc}) {
   transferStaff(c);
   final s = c.store;
@@ -671,27 +795,37 @@ ExportPackage buildExport(Ctx c, {required String unit, required DateTime wallUt
     'vital_sign': [for (final (_, v) in vit) sharedRow('vital_sign', v)],
   };
   final unsupported = unsupportedHere(s, c.deviceId);
-  final packageId = uuid(), seq = peer.seqOut + 1;
+  final packageId = uuid();
+  // A phone file never holds a downtime state or reconciliations.
+  final payload = <String, Object?>{'protocol': kTransferProtocol, 'package_id': packageId, 'records': records, 'downtime': null, 'reconciliations': const [], 'unsupported': unsupported};
+  // Base64 of the sealed payload is 4/3 of its size, plus the header and the JSON around it.
+  if (utf8.encode(jsonEncode(payload)).length * 4 ~/ 3 + 8192 > kTransferMaxBytes) throw const AppError(kExportTooLarge);
+  // The sequence number is reserved before the file is written: a cancelled or failed save leaves a gap, never a reused number.
+  final seq = s.tx(() {
+    final row = s.get('m_transfer_peer', peer.id)!;
+    final next = Peer(row).seqOut + 1;
+    s.put('m_transfer_peer', {...row, 'seq_out': next});
+    return next;
+  });
   final header = <String, Object?>{
     'protocol': kTransferProtocol, 'kind': 'data', 'package_id': packageId, 'pairing_id': peer.id, 'source_device_id': c.deviceId, 'source_label': _label(s, c.deviceId),
     'source_platform': 'android', 'recipient_device_id': peer.deviceId, 'dataset': kPracticeDataset, 'unit': unit, 'created_at': wallUtc.toUtc().toIso8601String(), 'seq': seq,
   };
-  // A phone file never holds a downtime state or reconciliations.
-  final payload = <String, Object?>{'protocol': kTransferProtocol, 'package_id': packageId, 'records': records, 'downtime': null, 'reconciliations': const [], 'unsupported': unsupported};
   final text = sealDataFile(header, payload, unb64u(peer.m['pair_key'] as String));
+  if (utf8.encode(text).length > kTransferMaxBytes) throw const AppError(kExportTooLarge);
   return ExportPackage(packageId, transferFileName(packageId, wallUtc), text, seq, peer.id, {for (final t in kRecordTables) t: (records[t] as List).length}, unsupported,
       {for (final (e, v) in vit) e['id'] as String: _entryHash(e, v)});
 }
 
-/// The file was saved by the person: seq, history and the audit row, in one transaction.
+/// The file was saved by the person: history and the audit row, in one transaction (its seq was reserved when it was built).
 void recordExport(Ctx c, ExportPackage p, {required String wallIso}) => c.store.tx(() {
       transferStaff(c);
       final s = c.store;
       final row = s.get('m_transfer_peer', p.pairingId);
       if (row == null || !Peer(row).trusted) throw const AppError('The desktop is not paired any more. Make the file again.');
       final peer = Peer(row);
-      if (peer.seqOut >= p.seq) throw const AppError('A newer file was saved meanwhile. Make the file again.');
-      s.put('m_transfer_peer', {...row, 'seq_out': p.seq, 'last_export_at': wallIso});
+      if (s.get('m_transfer_log', 'out/${p.packageId}') != null) throw const AppError('This file was already recorded.');
+      s.put('m_transfer_peer', {...row, 'last_export_at': wallIso});
       s.insert('m_transfer_log', {
         'id': 'out/${p.packageId}', 'direction': 'out', 'package_id': p.packageId, 'peer_id': p.pairingId, 'peer_device_id': peer.deviceId, 'peer_label': peer.label, 'seq': p.seq,
         'file': p.fileName, 'at': wallIso, 'practice_at': c.clock.nowIso(), 'by': c.userId, 'counts': p.counts, 'unsupported': p.unsupported, 'entry_hashes': p.entryHashes,

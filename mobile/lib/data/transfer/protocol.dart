@@ -12,6 +12,9 @@ const int kTransferProtocol = 1;
 const String kTransferExtension = 'cbx';
 const String kTransferMime = 'application/octet-stream';
 
+/// Largest transfer file this phone reads or writes (the Android picker stops at the same size).
+const int kTransferMaxBytes = 20 * 1024 * 1024;
+
 /// Why a file was refused. Every refusal changes nothing.
 enum Refusal {
   malformed('This file cannot be read. Nothing was changed.'),
@@ -25,7 +28,8 @@ enum Refusal {
   tampered('This file was changed or damaged, or is for another pairing. Nothing was changed.'),
   invalidPayload('This file has records that cannot be read. Nothing was changed.'),
   alreadyImported('Already imported. Nothing was changed.'),
-  notAuthority('Only the desktop can send a downtime status. Nothing was changed.');
+  notAuthority('Only the desktop can send a downtime status. Nothing was changed.'),
+  tooLarge('This file is larger than 20 MB. Nothing was changed.');
 
   final String message;
   const Refusal(this.message);
@@ -73,6 +77,7 @@ bool isUuid(Object? s) => s is String && _uuid.hasMatch(s);
 
 /// Step 1 and 2 of §5: parse, then check format, v and protocol. Anything unreadable is [Refusal.malformed].
 TransferFile parseTransferFile(String text) {
+  if (text.length > kTransferMaxBytes || utf8.encode(text).length > kTransferMaxBytes) throw TransferRefused(Refusal.tooLarge);
   Object? outer;
   try {
     outer = jsonDecode(text);

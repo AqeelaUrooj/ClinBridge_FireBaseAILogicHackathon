@@ -364,7 +364,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   transfer.ImportOutcome applyImport(transfer.ImportPreview p) {
     final out = transfer.applyImport(ctx(), p, wallIso: wallIso);
     clock.advanceTo(latestRecordedTime(store));
-    clock.advanceTo(transfer.latestIncomingTime(p));
+    clock.advanceTo(transfer.latestIncomingTime(out));
     saved();
     return out;
   }

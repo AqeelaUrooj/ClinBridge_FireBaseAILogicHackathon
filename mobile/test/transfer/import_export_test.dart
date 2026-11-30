@@ -115,14 +115,80 @@ void main() {
       expect(h.app.store.lastAudit()!['action'], 'transfer_review');
     });
 
-    test('a phone record with the same id is kept; the desktop version is listed', () {
+    test('a desktop file can not carry a record made on this phone (R5: entry.device_id = source device)', () {
       final c = h.verified('pt-01');
       final mine = createEntry(c, type: 'vital_sign', patientId: 'pt-01', careTime: h.app.nowIso, values: {'heart_rate': 70}, clientKey: 'k1');
-      final row = {...h.app.store.get('entry', mine.id)!, 'status': 'entered-in-error'};
-      final child = h.app.store.where('vital_sign', 'entry_id', mine.id).single;
-      final out = h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, records: {'entry': [row], 'vital_sign': [child]})));
-      expect(out.conflicts, 1);
+      final row = sharedRow('entry', {...h.app.store.get('entry', mine.id)!, 'status': 'entered-in-error'});
+      final child = sharedRow('vital_sign', h.app.store.where('vital_sign', 'entry_id', mine.id).single);
+      expect(() => h.app.previewImport(desktopFile(seq: 1, records: {'entry': [row], 'vital_sign': [child]})),
+          throwsA(isA<TransferRefused>().having((e) => e.message, 'm', 'A record was not made on the device that wrote the file. Nothing was changed.')));
       expect(h.app.store.get('entry', mine.id)!['status'], 'confirmed');
+    });
+
+    test('R3: the authoring desktop marks its own record entered-in-error: applied, old values kept, audited', () {
+      final rec = {'patient': [hanaPatient()], 'encounter': [hanaEncounter()], 'entry': [vitalEntry('e-desk-1', 'pt-hana0001', 'enc-hana0001')], 'vital_sign': [vitalRow('vit-desk-1', 'e-desk-1')]};
+      h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, records: rec)));
+      final wrong = {...vitalEntry('e-desk-1', 'pt-hana0001', 'enc-hana0001'), 'status': 'entered-in-error', 'change_reason': 'Recorded on the wrong patient'};
+      final out = h.app.applyImport(h.app.previewImport(desktopFile(seq: 2, records: {...rec, 'entry': [wrong]})));
+      expect((out.statusApplied, out.conflicts), (1, 0));
+      final e = h.app.store.get('entry', 'e-desk-1')!;
+      expect((e['status'], e['change_reason']), ('entered-in-error', 'Recorded on the wrong patient'));
+      expect(h.app.store.get('vital_sign', 'vit-desk-1')!['heart_rate'], 90, reason: 'the values are unchanged');
+      final ch = h.app.store.all('m_transfer_change').singleWhere((c) => c['table'] == 'entry');
+      expect(((ch['before'] as Map)['status'], (ch['after'] as Map)['status']), ('confirmed', 'entered-in-error'));
+      expect(h.app.store.where('audit_log', 'action', 'transfer_status_applied').single['entity'], 'entry/e-desk-1');
+      // Never back: entered-in-error → confirmed is a conflict.
+      final back = h.app.applyImport(h.app.previewImport(desktopFile(seq: 3, records: rec)));
+      expect((back.statusApplied, back.conflicts), (0, 1));
+      expect(h.app.store.get('entry', 'e-desk-1')!['status'], 'entered-in-error');
+    });
+
+    test('R3: a correction with any other changed field, or from a record another device made, stays a conflict', () {
+      final rec = {'patient': [hanaPatient()], 'encounter': [hanaEncounter()], 'entry': [vitalEntry('e-desk-1', 'pt-hana0001', 'enc-hana0001')], 'vital_sign': [vitalRow('vit-desk-1', 'e-desk-1')]};
+      h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, records: rec)));
+      final corrected = {...vitalEntry('e-desk-1', 'pt-hana0001', 'enc-hana0001'), 'status': 'corrected', 'change_reason': 'typo', 'care_time': '2026-11-30T13:20:00.000Z'};
+      var out = h.app.applyImport(h.app.previewImport(desktopFile(seq: 2, records: {...rec, 'entry': [corrected]})));
+      expect((out.statusApplied, out.conflicts), (0, 1));
+      final valuesChanged = {...vitalEntry('e-desk-1', 'pt-hana0001', 'enc-hana0001'), 'status': 'corrected', 'change_reason': 'typo'};
+      out = h.app.applyImport(h.app.previewImport(desktopFile(seq: 3, records: {...rec, 'entry': [valuesChanged], 'vital_sign': [vitalRow('vit-desk-1', 'e-desk-1', hr: 91)]})));
+      expect((out.statusApplied, out.conflicts), (0, 1));
+      expect(h.app.store.get('entry', 'e-desk-1')!['status'], 'confirmed');
+      // The rule itself: author device only, forward only.
+      final cur = vitalEntry('e-x', 'p', 'e');
+      expect(isForwardStatusChange(cur, {...cur, 'status': 'corrected'}, desktopId), isTrue);
+      expect(isForwardStatusChange(cur, {...cur, 'status': 'corrected'}, otherId), isFalse);
+      expect(isForwardStatusChange({...cur, 'status': 'corrected'}, {...cur, 'status': 'entered-in-error'}, desktopId), isFalse);
+      expect(isForwardStatusChange({...cur, 'status': 'draft'}, {...cur, 'status': 'corrected'}, desktopId), isFalse);
+    });
+
+    test('R7: a desktop update replaces the shared fields: a field absent in the new row is absent here', () {
+      h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, records: {'patient': [hanaPatient()], 'encounter': [{...hanaEncounter(), 'attending': 'Dr. Ivo Brandt', 'diet': 'Regular'}]})));
+      h.app.applyImport(h.app.previewImport(desktopFile(seq: 2, records: {'encounter': [hanaEncounter()]})));
+      final enc = h.app.store.get('encounter', 'enc-hana0001')!;
+      expect(enc.containsKey('attending'), isFalse);
+      expect(enc.containsKey('diet'), isFalse);
+      expect(enc['bed'], '11A');
+    });
+
+    test('R8: content compares like the desktop: absent = null at the top level; nested values as they are', () {
+      final e = vitalEntry('e-x', 'p', 'e');
+      expect(rowContent('entry', e), rowContent('entry', {...e}..remove('scheduled_time')));
+      expect(rowContent('entry', {...e, 'confirmed': {'heart_rate': 90}}) == rowContent('entry', {...e, 'confirmed': {'heart_rate': 90, 'spo2': null}}), isFalse);
+      expect(rowContent('entry', {...e, 'local_only': 1}), rowContent('entry', e), reason: 'only shared fields');
+    });
+
+    test('R10: the Practice clock only follows rows this import applied (not rejected, not older)', () {
+      final before = ms(h.app.nowIso);
+      final out = h.app.applyImport(h.app.previewImport(desktopFile(seq: 2, records: {
+        'encounter': [{...hanaEncounter('enc-orphan', 'pt-nobody'), 'admit_time': '2027-01-01T00:00:00.000Z'}],
+      })));
+      expect(out.rejected, 1);
+      expect(latestIncomingTime(out), 0);
+      expect(ms(h.app.nowIso) - before, lessThan(60000));
+      final older = h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, downtime: downtimeState('dt-late', 'down', 1, declaredAt: '2027-02-01T00:00:00.000Z', changedAt: '2027-02-01T00:00:00.000Z'))));
+      expect(older.downtime, 'older_file');
+      expect(latestIncomingTime(older), 0);
+      expect(ms(h.app.nowIso) - before, lessThan(60000));
     });
 
     test('possible duplicate identity: both kept, an item for review, never merged', () {
@@ -148,13 +214,13 @@ void main() {
       final out = h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, records: {
         'patient': [hanaPatient()], 'encounter': [hanaEncounter()],
         'entry': [vitalEntry('e-ok', 'pt-hana0001', 'enc-hana0001'), vitalEntry('e-orphan', 'pt-nobody', 'enc-nobody', counter: 2)],
-        'vital_sign': [vitalRow('vit-ok', 'e-ok'), vitalRow('vit-orphan', 'e-orphan'), vitalRow('vit-alone', 'e-missing')],
+        'vital_sign': [vitalRow('vit-ok', 'e-ok'), vitalRow('vit-orphan', 'e-orphan')],
         'allergy': [{'id': 'al-x', 'patient_id': 'pt-nobody', 'substance': 'Latex', 'status': 'active'}],
       })));
-      expect((out.observationsNew, out.rejected), (1, 3));
+      expect((out.observationsNew, out.rejected), (1, 2));
       expect(h.app.store.get('entry', 'e-orphan'), isNull);
       expect(h.app.store.get('vital_sign', 'vit-orphan'), isNull);
-      expect(h.app.store.all('m_transfer_conflict').where((r) => r['kind'] == 'rejected').map((r) => r['row_id']).toSet(), {'e-orphan', 'vit-alone', 'al-x'});
+      expect(h.app.store.all('m_transfer_conflict').where((r) => r['kind'] == 'rejected').map((r) => r['row_id']).toSet(), {'e-orphan', 'al-x'});
     });
 
     test('a failure in the middle rolls everything back; the same file imports completely afterwards', () {
@@ -179,6 +245,36 @@ void main() {
         'recipient_device_id': androidId, 'dataset': 'practice', 'unit': seedUnit, 'created_at': '2026-11-30T14:05:00.000Z', 'seq': 1,
       }, {'protocol': 1, 'package_id': 'other', 'records': {}}, testPairKey);
       expect(() => h.app.previewImport(bad), throwsA(isA<TransferRefused>().having((e) => e.reason, 'r', Refusal.invalidPayload)));
+    });
+
+    test('R5: the same row rules as the desktop; any break refuses the whole file and changes nothing', () {
+      final hana = {'patient': [hanaPatient()], 'encounter': [hanaEncounter()]};
+      final e1 = vitalEntry('e-1', 'pt-hana0001', 'enc-hana0001'), v1 = vitalRow('v-1', 'e-1');
+      final cases = <String, Doc>{
+        'A staff row carries a PIN hash.': {'practitioner': [{'id': 'pr-x', 'name': 'X', 'initials': 'X', 'role': 'RN', 'active': true, 'pin_hash': 'x'}]},
+        'Unknown field "nickname" in a patient row.': {'patient': [{...hanaPatient(), 'nickname': 'H'}]},
+        'A patient row has no "mrn".': {'patient': [{...hanaPatient()}..remove('mrn')]},
+        'Field "sex" of a patient row is not valid.': {'patient': [{...hanaPatient(), 'sex': 'f'}]},
+        'Field "role" of a practitioner row is not valid.': {'practitioner': [{'id': 'pr-x', 'name': 'X', 'initials': 'X', 'role': 'doctor', 'active': true}]},
+        'Field "type" of a entry row is not valid.': {...hana, 'entry': [{...e1, 'type': 'note'}], 'vital_sign': [v1]},
+        'Field "status" of a entry row is not valid.': {...hana, 'entry': [{...e1, 'status': 'draft'}], 'vital_sign': [v1]},
+        'Field "counter" of a entry row is not valid.': {...hana, 'entry': [{...e1, 'counter': -1}], 'vital_sign': [v1]},
+        'A vital sign row has no record.': {'vital_sign': [vitalRow('v-alone', 'e-missing')]},
+        'A record has no vital sign row, or more than one.': {...hana, 'entry': [e1], 'vital_sign': [v1, vitalRow('v-2', 'e-1')]},
+        'A patient id appears twice.': {'patient': [hanaPatient(), hanaPatient()]},
+      };
+      final before = snapshot();
+      for (final c in cases.entries) {
+        expect(() => h.app.previewImport(desktopFile(seq: 1, records: c.value)), throwsA(isA<TransferRefused>().having((e) => e.message, 'm', '${c.key} Nothing was changed.')), reason: c.key);
+      }
+      expect(() => h.app.previewImport(desktopFile(seq: 1, reconciliations: [{'patient_id': 'pt-01', 'identity_status': 'done', 'mrn': 'X', 'identifier_kind': 'hospital_mrn', 'reviewed_by': 'pr-ellis', 'reviewed_at': '2026-11-30T15:00:00.000Z'}])),
+          throwsA(isA<TransferRefused>().having((e) => e.message, 'm', startsWith('An identity review result is not valid.'))));
+      expect(() => h.app.previewImport(desktopFile(seq: 1, unsupported: {'Not OK': 1})), throwsA(isA<TransferRefused>()));
+      expect(snapshot(), before);
+    });
+
+    test('R11: a file over 20 MB is refused before it is read', () {
+      expect(() => parseTransferFile('x' * (kTransferMaxBytes + 1)), throwsA(isA<TransferRefused>().having((e) => e.reason, 'r', Refusal.tooLarge)));
     });
 
     test('an LPN can not import or export', () async {
@@ -216,13 +312,14 @@ void main() {
       expect(payload['downtime'], isNull);
       expect(payload['reconciliations'], isEmpty);
       expect(payload['unsupported'], {'draft': 2, 'note': 1});
-      // Nothing recorded before the file is saved.
+      // Nothing recorded before the file is saved; only its sequence number was reserved.
       expect(h.app.store.count('m_transfer_log'), 0);
+      expect(trustedPeer(h.app.store)!.seqOut, 1);
       recordExport(h.app.ctx(), p, wallIso: h.app.wallIso);
       expect(trustedPeer(h.app.store)!.seqOut, 1);
       expect(recordsPending(h.app.store, androidId), 0);
       expect(h.app.store.lastAudit()!['action'], 'transfer_export');
-      expect(() => recordExport(h.app.ctx(), p, wallIso: h.app.wallIso), throwsA(isA<AppError>()), reason: 'the same file is not recorded twice');
+      expect(() => recordExport(h.app.ctx(), p, wallIso: h.app.wallIso), throwsA(isA<AppError>().having((e) => e.message, 'm', 'This file was already recorded.')));
       final next = buildExport(h.app.ctx(), unit: seedUnit, wallUtc: DateTime.utc(2026, 11, 30, 15, 8));
       expect(parseTransferFile(next.text).header.seq, 2);
     });
@@ -236,6 +333,20 @@ void main() {
       expect(name, endsWith('.cbx'));
       expect(h.bridge.saved.single.$2, kTransferMime);
       expect(h.app.store.count('m_transfer_log'), 1);
+    });
+
+    test('R12: a sequence number is never reused for another package, even when a save failed or was cancelled', () async {
+      h.bridge.saveCancelled = true;
+      await h.app.exportTransfer();
+      h.bridge.saveCancelled = false;
+      h.bridge.saveError = Exception('disk full');
+      await expectLater(h.app.exportTransfer(), throwsA(anything));
+      h.bridge.saveError = null;
+      await h.app.exportTransfer();
+      final seqs = [for (final f in h.bridge.saved) parseTransferFile(String.fromCharCodes(f.$3)).header.seq];
+      expect(seqs, [3]);
+      expect(trustedPeer(h.app.store)!.seqOut, 3);
+      expect(transferLog(h.app.store).single['seq'], 3);
     });
 
     test('without a paired desktop nothing is made', () async {

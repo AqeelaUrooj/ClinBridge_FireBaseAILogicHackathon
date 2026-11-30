@@ -67,6 +67,37 @@ void main() {
     expect(() => confirmPairing(h.app.ctx(), req.pairingId, match: true), throwsA(isA<AppError>()));
   });
 
+  test('R9: a requested private key is deleted when the pairing is cancelled, replaced or overtaken', () async {
+    await h.signIn('pr-ellis');
+    Object? key(String id) => h.app.store.get('m_transfer_peer', id)!['own_private_key'];
+    // Cancelled by an admin (requested, then pending).
+    final a = createPairRequest(h.app.ctx(), unit: seedUnit, wallUtc: wall);
+    cancelPairing(h.app.ctx(), a.pairingId);
+    expect((h.app.store.get('m_transfer_peer', a.pairingId)!['status'], key(a.pairingId)), ('cancelled', null));
+    expect(h.app.store.where('audit_log', 'action', 'transfer_pair_cancelled').single['entity'], 'transfer/${a.pairingId}');
+    expect(() => importPairReply(h.app.ctx(), desktopReply(a.text), unit: seedUnit), throwsA(isA<TransferRefused>()));
+    final b = createPairRequest(h.app.ctx(), unit: seedUnit, wallUtc: wall);
+    importPairReply(h.app.ctx(), desktopReply(b.text), unit: seedUnit);
+    cancelPairing(h.app.ctx(), b.pairingId);
+    final rb = h.app.store.get('m_transfer_peer', b.pairingId)!;
+    expect((rb['status'], rb['pair_key'], rb['own_private_key']), ('cancelled', null, null));
+    // Replaced by a new request.
+    final c1 = createPairRequest(h.app.ctx(), unit: seedUnit, wallUtc: wall);
+    final c2 = createPairRequest(h.app.ctx(), unit: seedUnit, wallUtc: wall);
+    expect((h.app.store.get('m_transfer_peer', c1.pairingId)!['status'], key(c1.pairingId)), ('cancelled', null));
+    expect(key(c2.pairingId), isNotNull);
+    // Only an admin cancels, and only a pairing that is not trusted yet.
+    await h.signIn('pr-park');
+    expect(() => cancelPairing(h.app.ctx(), c2.pairingId), throwsA(isA<NotAllowedError>()));
+    await h.signIn('pr-ellis');
+    importPairReply(h.app.ctx(), desktopReply(c2.text), unit: seedUnit);
+    confirmPairing(h.app.ctx(), c2.pairingId, match: true);
+    expect(() => cancelPairing(h.app.ctx(), c2.pairingId), throwsA(isA<AppError>()));
+    // Removed: no private key is ever kept for a closed pairing.
+    removePeer(h.app.ctx(), c2.pairingId);
+    expect(h.app.store.all('m_transfer_peer').where((r) => r['own_private_key'] != null), isEmpty);
+  });
+
   test('a reply for another phone, another unit, from a phone, or for no open request is refused', () async {
     await h.signIn('pr-ellis');
     final req = createPairRequest(h.app.ctx(), unit: seedUnit, wallUtc: wall);
