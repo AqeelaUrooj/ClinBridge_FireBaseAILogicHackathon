@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:clinbridge_practice/core/util.dart';
 import 'package:clinbridge_practice/data/native.dart';
-import 'package:clinbridge_practice/data/repos/ops.dart';
 import 'package:clinbridge_practice/data/transfer/transfer_repo.dart';
 import 'package:clinbridge_practice/ui/router.dart';
 import 'package:clinbridge_practice/ui/screens/companion_screens.dart';
@@ -144,7 +143,13 @@ void main() {
     expect(find.byType(PairScreen), findsOneWidget);
     await shotTop(t, 'transfer_pair_start');
     await press(t, 'Save pairing request', wait: true);
-    final request = h.bridge.saved.single;
+    // R9: an admin can cancel a pairing that is waiting; its private key is deleted.
+    final first = openPairing(h.app.store)!.id;
+    await press(t, 'Cancel pairing', wait: true);
+    expect(openPairing(h.app.store), isNull);
+    expect(h.app.store.get('m_transfer_peer', first)!['own_private_key'], isNull);
+    await press(t, 'Save pairing request', wait: true);
+    final request = h.bridge.saved.last;
     expect(request.$1, endsWith('.cbx'));
     final text = String.fromCharCodes(request.$3);
     h.bridge.pickedFile = PickedFile(Uint8List.fromList(desktopReply(text).codeUnits), 'reply.cbx');
@@ -163,7 +168,7 @@ void main() {
     final h = await real(t, () => pairedPhone());
     addTearDown(h.dispose);
     await real(t, () => h.signIn('pr-ellis'));
-    startPracticeOutage(h.app.ctx());
+    h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, downtime: downtimeState('dt-desk-1', 'down', 1))));
     for (final who in ['pr-whitfield', 'pr-ellis']) {
       await real(t, () => h.signIn(who));
       await pumpPhone(t, h, home: who == 'pr-ellis' ? const MoreScreen() : const WardScreen(), width: w, height: ht, textScale: scale);
@@ -187,7 +192,7 @@ void main() {
     final h = await real(t, () => pairedPhone());
     addTearDown(h.dispose);
     await real(t, () => h.signIn('pr-ellis'));
-    startPracticeOutage(h.app.ctx());
+    h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, downtime: downtimeState('dt-desk-1', 'down', 1))));
     await real(t, () => h.signIn('pr-park'));
     await pumpPhone(t, h, home: const WardScreen(), width: w, height: ht, textScale: scale);
     await press(t, 'Register patient');

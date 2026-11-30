@@ -18,9 +18,10 @@ void main() {
 
   const rowan = Registration(given: 'Rowan', family: 'Thorne', birthDate: '1979-04-12', sex: 'male', reason: 'Fall at home, hip pain (practice scenario)', bed: '9B', allergyStatus: 'documented', substance: 'Latex');
 
+  /// The paired desktop says System down (the phone follows the desktop's status; owner decision 1).
   Future<void> down() async {
     await h.signIn('pr-ellis');
-    startPracticeOutage(h.app.ctx());
+    h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, downtime: downtimeState('dt-desk-1', 'down', 1))));
     expect(h.app.phase, Phase.down);
   }
 
@@ -67,10 +68,24 @@ void main() {
     expect(h.app.store.where('audit_log', 'action', 'patient_registered_provisional'), isEmpty);
   });
 
-  test('registration also works while the desktop status is System down', () async {
+  test('registration also works during the phone\'s own practice outage when no desktop is paired', () async {
+    final local = await Harness.make().ready();
+    addTearDown(local.dispose);
+    await local.signIn('pr-ellis');
+    startPracticeOutage(local.app.ctx());
+    await local.signIn('pr-park');
+    expect(registerProvisional(local.app.ctx(), rowan, unit: local.app.unit), startsWith('pt-'));
+  });
+
+  test('R2: once the desktop says Back online or ended, the phone\'s own open outage does not allow registration', () async {
+    await down();
     await h.signIn('pr-park');
-    h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, downtime: downtimeState('dt-desk-1', 'down', 1))));
-    expect(registerProvisional(h.app.ctx(), rowan, unit: h.app.unit), startsWith('pt-'));
+    h.app.applyImport(h.app.previewImport(desktopFile(seq: 2, downtime: downtimeState('dt-desk-1', 'online', 2))));
+    expect(registrationBlocked(h.app.store, h.app.user), 'Only while the system is down.');
+    h.app.applyImport(h.app.previewImport(desktopFile(seq: 3, downtime: downtimeState('dt-desk-1', 'ended', 3))));
+    expect(h.app.store.get('downtime_event', 'dt-2026-11-14')!['ended_at'], isNull, reason: 'the phone\'s own seed outage is still open');
+    expect(h.app.phase, Phase.ready);
+    expect(() => registerProvisional(h.app.ctx(), rowan, unit: h.app.unit), throwsA(isA<NotAllowedError>()));
   });
 
   test('possible duplicate (same name and birth date) or a taken bed needs an explicit confirmation', () async {
@@ -105,7 +120,7 @@ void main() {
     final e = createEntry(c, type: 'vital_sign', patientId: id, careTime: h.app.nowIso, values: {'heart_rate': 88}, clientKey: 'k');
     final p = h.app.store.get('patient', id)!;
     final reconciled = {...p, 'identity_status': 'reconciled', 'mrn': 'DK-009001', 'identifier_kind': 'hospital_mrn'};
-    final out = h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, records: {'patient': [reconciled]}, reconciliations: [
+    final out = h.app.applyImport(h.app.previewImport(desktopFile(seq: 2, records: {'patient': [reconciled]}, reconciliations: [
       {'patient_id': id, 'identity_status': 'reconciled', 'mrn': 'DK-009001', 'identifier_kind': 'hospital_mrn', 'reviewed_by': 'pr-ellis', 'reviewed_at': '2026-11-30T15:00:00.000Z'},
     ])));
     expect(out.patientsUpdated, 1);

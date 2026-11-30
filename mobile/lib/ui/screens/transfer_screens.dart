@@ -35,7 +35,6 @@ class DesktopStatusLine extends StatelessWidget {
     final a = AppScope.of(context);
     final st = a.unlocked ? receivedStatus(a.store) : null;
     if (st == null) return const SizedBox();
-    final own = a.downtime != null && !a.downtime!.fromDesktop;
     return Tap(
       label: 'Desktop status by file: ${receivedStatusLine(st, a.wallNow())}. Open Device transfer',
       expand: true,
@@ -47,7 +46,7 @@ class DesktopStatusLine extends StatelessWidget {
           const Ic(Symbols.desktop_windows, size: 16, color: C.secondary),
           const SizedBox(width: 6),
           Expanded(
-            child: Text('Desktop: ${receivedStatusLine(st, a.wallNow())}${own ? ' · phone shows its own downtime' : ''}', style: T.labelSm.c(C.onSurfaceVariant), maxLines: 2, overflow: TextOverflow.ellipsis),
+            child: Text('Desktop: ${receivedStatusLine(st, a.wallNow())}', style: T.labelSm.c(C.onSurfaceVariant), maxLines: 2, overflow: TextOverflow.ellipsis),
           ),
         ]),
       ),
@@ -136,7 +135,7 @@ class _DeviceTransferState extends State<DeviceTransferScreen> {
             'Pairing: an admin saves a request here, imports the desktop\'s reply and compares the 6-digit code on both screens.',
             'Export: patients registered on this phone and this phone\'s vital signs. Never a downtime status, never PINs.',
             'Import: the desktop\'s patients on the unit, their vital signs and the desktop\'s downtime status. Your own records are never overwritten; differences are listed.',
-            'Desktop status is "as of" the time the file arrived. It may be outdated.',
+            'Downtime is managed on the paired desktop. Its status is "as of" the time the file arrived and may be outdated.',
             'Not carried (stays on this phone): notes, medications, fluids, labs, body map, handovers, drafts, photos.',
           ])
             Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Padding(padding: EdgeInsets.only(top: 6), child: Dot(C.secondary, size: 6)), const SizedBox(width: 8), Expanded(child: Text(t, style: T.bodyMd))])),
@@ -177,7 +176,7 @@ class _DeviceTransferState extends State<DeviceTransferScreen> {
               Text('DESKTOP STATUS (BY FILE)', style: T.labelSm.bold.c(C.secondary)),
               const SizedBox(height: 2),
               Text(receivedStatusLine(st, a.wallNow()), style: T.labelMd),
-              if (a.downtime != null && !a.downtime!.fromDesktop) Text('Phone shows its own downtime', style: T.bodySm.c(C.onSurfaceVariant)),
+              Text('Downtime is managed on the paired desktop.', style: T.bodySm.c(C.onSurfaceVariant)),
             ]),
           ),
         if (_error != null) ProblemBox(_error!, title: 'Not imported'),
@@ -242,6 +241,11 @@ class _PairScreenState extends State<PairScreen> {
         importPairReply(a.ctx(), _text(f.bytes), unit: a.unit);
       });
 
+  Future<void> _cancel(String id) => _run((a) async {
+        cancelPairing(a.ctx(), id);
+        if (mounted) toast(context, 'Pairing cancelled', icon: Symbols.cancel);
+      });
+
   Future<void> _confirm(String id, bool match) => _run((a) async {
         confirmPairing(a.ctx(), id, match: match);
         if (!mounted) return;
@@ -276,6 +280,7 @@ class _PairScreenState extends State<PairScreen> {
         if (!pending) ...[
           Btn(open == null ? 'Save pairing request' : 'Save new request', icon: Symbols.save, busy: _busy, onTap: _request),
           if (open != null) Btn('Import reply', icon: Symbols.file_open, kind: BtnKind.navy, onTap: _busy ? null : _reply),
+          if (open != null) Btn('Cancel pairing', icon: Symbols.close, kind: BtnKind.quiet, onTap: _busy ? null : () => _cancel(open.id)),
         ] else ...[
           Box(
             shadow: true,
@@ -289,6 +294,7 @@ class _PairScreenState extends State<PairScreen> {
           ),
           Btn('Codes match', icon: Symbols.check, busy: _busy, onTap: () => _confirm(open.id, true)),
           Btn('Codes differ', icon: Symbols.close, kind: BtnKind.dangerQuiet, onTap: _busy ? null : () => _confirm(open.id, false)),
+          Btn('Cancel pairing', kind: BtnKind.quiet, onTap: _busy ? null : () => _cancel(open.id)),
         ],
       ],
     );

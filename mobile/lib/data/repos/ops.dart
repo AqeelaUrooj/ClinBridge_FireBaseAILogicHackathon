@@ -17,17 +17,33 @@ enum Phase { ready, down, online }
 
 const Map<Phase, String> kPhaseLabel = {Phase.ready: 'Normal', Phase.down: 'System down', Phase.online: 'Back online'};
 
-/// The open downtime the phone follows. The desktop admin is the downtime authority: an open incident received from the
-/// desktop (source 'desktop', mirrored by an imported transfer file) comes first; otherwise this phone's own latest one.
+/// The downtime the phone follows. The desktop admin is the downtime authority (owner decision 1): once a desktop status
+/// was received by file, the phase comes ONLY from the latest desktop incident (revision 3 ended = Normal); the phone's
+/// own incidents are history and never make the phase down or online again. Before any desktop status: this phone's own
+/// latest open incident.
 DowntimeEvent? currentEvent(Store s) {
+  final st = s.get('m_transfer_status', 'desktop');
+  if (st != null) {
+    final row = s.get('downtime_event', st['incident_id'] as String);
+    if (row == null) return null;
+    final ev = DowntimeEvent(row);
+    return ev.endedAt == null ? ev : null;
+  }
   final open = s.all('downtime_event').map(DowntimeEvent.new).where((e) => e.endedAt == null).toList()..sort((a, b) => ms(b.declaredAt).compareTo(ms(a.declaredAt)));
-  return open.where((e) => e.fromDesktop).firstOrNull ?? open.firstOrNull;
+  return open.firstOrNull;
 }
 
-const String kDesktopOwned = 'The desktop admin set this downtime status. Only a newer file from the desktop can change it.';
+const String kDesktopManaged = 'Downtime is managed on the paired desktop.';
+
+/// A trusted desktop pairing or a received desktop status: local downtime changes are refused (owner decision 1).
+bool desktopManaged(Store s) => s.get('m_transfer_status', 'desktop') != null || s.all('m_transfer_peer').any((p) => p['status'] == 'trusted');
+
+void _localDowntimeAllowed(Store s) {
+  if (desktopManaged(s)) throw const NotAllowedError(kDesktopManaged);
+}
 
 void _notDesktop(DowntimeEvent ev) {
-  if (ev.fromDesktop) throw const AppError(kDesktopOwned);
+  if (ev.fromDesktop) throw const NotAllowedError(kDesktopManaged);
 }
 
 Phase derivePhase(DowntimeEvent? ev) => ev == null ? Phase.ready : (ev.networkClearedAt == null ? Phase.down : Phase.online);
@@ -35,7 +51,7 @@ Phase derivePhase(DowntimeEvent? ev) => ev == null ? Phase.ready : (ev.networkCl
 /// Practice only: close the open practice outage and start a fresh one (web startPracticeOutageDrill).
 String startPracticeOutage(Ctx c) => c.store.tx(() {
       c.admin();
-      if (c.store.all('downtime_event').any((e) => e['ended_at'] == null && e['source'] == 'desktop')) throw const AppError(kDesktopOwned);
+      _localDowntimeAllowed(c.store);
       for (final row in c.store.all('downtime_event').where((e) => e['ended_at'] == null && e['source'] != 'desktop')) {
         final now = c.clock.nowIso();
         c.store.update('downtime_event', row['id'] as String, {'ended_at': now});
@@ -55,6 +71,7 @@ void clearNetwork(Ctx c, List<String> ticked, {required bool pinOk}) => c.store.
       c.admin();
       if (kNetworkChecklist.any((x) => !ticked.contains(x))) throw const AppError('Tick every checklist item first.');
       if (!pinOk) throw const AppError('PIN is not right.');
+      _localDowntimeAllowed(c.store);
       final ev = currentEvent(c.store);
       if (ev == null) throw const AppError('No downtime is open.');
       _notDesktop(ev);
@@ -66,6 +83,7 @@ void clearNetwork(Ctx c, List<String> ticked, {required bool pinOk}) => c.store.
 
 void endDowntime(Ctx c) => c.store.tx(() {
       c.admin();
+      _localDowntimeAllowed(c.store);
       final ev = currentEvent(c.store);
       if (ev == null) throw const AppError('No downtime is open.');
       _notDesktop(ev);
