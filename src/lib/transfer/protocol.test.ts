@@ -4,8 +4,8 @@ import {
   b64u, derivePackageKey, derivePairKey, ecdhShared, formatCode, fromB64u, pairInfo, privateJwkFromRaw, verificationCode,
 } from './crypto';
 import {
-  buildPairFile, openDataFile, parseFile, readPairFile, sealDataFile, transferFileName, TransferRefused, validateHeader, validatePayload,
-  type RefuseReason, type TransferHeader, type TransferPayload,
+  buildPairFile, MAX_FILE_BYTES, openDataFile, parseFile, readPairFile, rowContent, sealDataFile, transferFileName, TransferRefused, validateHeader, validatePayload,
+  validateRow, type RefuseReason, type TransferHeader, type TransferPayload,
 } from './protocol';
 
 interface Vectors {
@@ -146,5 +146,59 @@ describe('transfer protocol v1: strict validation', () => {
     expect(readPairFile(text, 'pair_request', { deviceId: desktop.id, dataset: 'practice', unit: '4 West' }).public_key).toBe(android.public_key);
     expect(parseFile(text).header.kind).toBe('pair_request');
     expect(transferFileName('2026-11-30T14:05:00.000Z', V.package.header.package_id)).toBe('clinbridge-20261130-1405-0b9d7e7c.cbx');
+  });
+});
+
+describe('transfer protocol v1: review fixes (own properties, prototype safety, size, content parity)', () => {
+  const H = V.package.header;
+  const P = V.package.payload;
+  const staff = { id: 'pr-x', name: 'X', initials: 'X', role: 'RN', active: true };
+
+  it('names inherited from Object.prototype are unknown fields (own-property checks only)', async () => {
+    for (const k of ['constructor', 'toString', 'hasOwnProperty', 'valueOf']) {
+      expect(await reason(() => validateRow('practitioner', { ...staff, [k]: 'x' }))).toBe('invalid_payload');
+    }
+    // A "__proto__" key as JSON.parse makes it (an own key), not as an object literal (which sets the prototype).
+    const own = JSON.parse('{"id":"pr-x","name":"X","initials":"X","role":"RN","active":true,"__proto__":{"polluted":1}}') as Record<string, unknown>;
+    expect(Object.keys(own)).toContain('__proto__');
+    expect(await reason(() => validateRow('practitioner', own))).toBe('invalid_payload');
+    // A required field is never satisfied by the prototype chain.
+    const inherited = Object.create({ active: true }) as Record<string, unknown>;
+    Object.assign(inherited, { id: 'pr-x', name: 'X', initials: 'X', role: 'RN' });
+    expect(await reason(() => validateRow('practitioner', inherited))).toBe('invalid_payload');
+    // The checked row is a fresh copy with only its own known fields.
+    const copy = validateRow('practitioner', staff);
+    expect(copy).toEqual(staff);
+    expect(copy).not.toBe(staff);
+  });
+
+  it('a "__proto__" key anywhere in a file or payload is refused, and nothing gets polluted', async () => {
+    const outer = JSON.parse(V.package.file) as Record<string, unknown>;
+    const text = JSON.stringify(outer).replace('{', '{"__proto__":{"polluted":1},');
+    expect(await reason(() => parseFile(text))).toBe('malformed');
+    const entry = { id: 'e-1', type: 'vital_sign', patient_id: 'pt-vector01', encounter_id: 'enc-vector01', care_time: '2026-11-30T13:10:00.000Z', entry_time: '2026-11-30T13:11:00.000Z', counter: 1, device_id: H.source_device_id, performer_id: 'pr-park', raw_input_kind: 'typed', raw_input_ref: 'typed:e-1', status: 'confirmed', ai_proposal: { a: 1 } };
+    const payload = { ...P, records: { ...P.records, entry: [entry], vital_sign: [{ id: 'v-1', entry_id: 'e-1', heart_rate: 80 }] } } as unknown as TransferPayload;
+    const sealed = await sealDataFile(fromB64u(V.pair_key), H, payload);
+    expect(await reason(openDataFile(sealed, { ...asAndroid, trustedPairKey: trusted(fromB64u(V.pair_key)) }))).toBe('ok');
+    // The same file with a nested "__proto__" inside ai_proposal: refused after decryption.
+    const bad = JSON.stringify(payload).replace('"ai_proposal":{"a":1}', '"ai_proposal":{"__proto__":{"polluted":1}}');
+    expect(bad).toContain('__proto__');
+    const badSealed = await sealDataFile(fromB64u(V.pair_key), H, JSON.parse(bad) as TransferPayload);
+    expect(await reason(openDataFile(badSealed, { ...asAndroid, trustedPairKey: trusted(fromB64u(V.pair_key)) }))).toBe('invalid_payload');
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it('files over 20 MB are refused before parsing (the phone reads at most 20 MB)', async () => {
+    expect(MAX_FILE_BYTES).toBe(20 * 1024 * 1024);
+    expect(await reason(() => parseFile(' '.repeat(MAX_FILE_BYTES + 1)))).toBe('too_large');
+  });
+
+  it('content comparison: a top-level field absent equals null; nested values are compared as they are', () => {
+    const base = { id: 'v-1', entry_id: 'e-1', heart_rate: 80 };
+    expect(JSON.stringify(rowContent('vital_sign', base))).toBe(JSON.stringify(rowContent('vital_sign', { ...base, spo2: null, raw_text: null })));
+    const e = (confirmed: unknown) => rowContent('entry', { id: 'e-1', confirmed } as Record<string, unknown>);
+    expect(JSON.stringify(e({ heart_rate: 80 }))).not.toBe(JSON.stringify(e({ heart_rate: 80, spo2: null }))); // nested null is a value
+    expect(JSON.stringify(e(undefined))).toBe(JSON.stringify(e(null)));
+    expect(rowContent('entry', { id: 'e-1', confirmed: { a: 1 }, extra: 'x' } as Record<string, unknown>)).not.toHaveProperty('extra');
   });
 });

@@ -13,7 +13,8 @@ import {
 export const PROTOCOL = 1;
 export const FILE_FORMAT = 'clinbridge-transfer';
 export const FILE_EXTENSION = '.cbx';
-export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+/** Largest file written or read (both apps): 20 MB. The phone reads at most this much. */
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const MAX_HEADER_BYTES = 4096;
 export const MAX_ROWS = 50_000;
 const MAX_STRING = 8000;
@@ -82,7 +83,7 @@ export type RefuseReason =
   | 'wrong_unit' | 'untrusted_peer' | 'decrypt' | 'invalid_payload' | 'downtime_from_phone' | 'already_imported';
 
 const REFUSE_TEXT: Record<RefuseReason, string> = {
-  too_large: 'This file is too large to be a ClinBridge transfer file.',
+  too_large: 'This file is too large to be a ClinBridge transfer file (more than 20 MB).',
   malformed: 'This file is damaged or incomplete.',
   not_transfer_file: 'This is not a ClinBridge transfer file.',
   protocol: 'This file was made by a newer or older ClinBridge version.',
@@ -109,6 +110,21 @@ const refuse = (reason: RefuseReason, detail?: string): never => { throw new Tra
 /* ------------------------------ Small checks ------------------------------ */
 
 const isObj = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v);
+const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+
+/**
+ * JSON.parse that refuses a "__proto__" key at any depth, so no parsed object can carry one into a later copy or
+ * assignment that would change a prototype. Other names ("constructor", "toString") stay plain own keys and are
+ * rejected by the field checks (own-property checks only).
+ */
+export function parseJsonSafe(text: string, reason: RefuseReason = 'malformed'): unknown {
+  try {
+    return JSON.parse(text, (k, v: unknown) => { if (k === '__proto__') throw new TransferRefused(reason, 'It contains a forbidden field name.'); return v; });
+  } catch (e) {
+    if (e instanceof TransferRefused) throw e;
+    return refuse(reason);
+  }
+}
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const isIso = (v: unknown) => typeof v === 'string' && v.length <= 40 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) && !Number.isNaN(Date.parse(v));
 const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
@@ -116,7 +132,7 @@ const str = (v: unknown, max = MAX_STRING) => typeof v === 'string' && v.length 
 const nonEmpty = (v: unknown, max: number) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 const exactKeys = (o: Row, required: readonly string[], optional: readonly string[] = []) => {
   const allowed = new Set([...required, ...optional]);
-  return required.every((k) => k in o) && Object.keys(o).every((k) => allowed.has(k));
+  return required.every((k) => has(o, k)) && Object.keys(o).every((k) => allowed.has(k));
 };
 
 /* ------------------------------ Header ------------------------------ */
@@ -126,7 +142,7 @@ const HEADER_COMMON = ['protocol', 'kind', 'package_id', 'pairing_id', 'source_d
 /** Header checks that need no local state. The protocol number is checked first, so a newer file says so. */
 export function validateHeader(h: unknown): TransferHeader {
   if (!isObj(h)) return refuse('malformed');
-  if (!('protocol' in h)) return refuse('malformed');
+  if (!has(h, 'protocol')) return refuse('malformed');
   if (h.protocol !== PROTOCOL) return refuse('protocol');
   if (!['pair_request', 'pair_reply', 'data'].includes(h.kind as string)) return refuse('wrong_kind');
   const kind = h.kind as TransferKind;
@@ -174,8 +190,7 @@ export interface ParsedFile {
 export function parseFile(text: string): ParsedFile {
   if (typeof text !== 'string') return refuse('malformed');
   if (text.length > MAX_FILE_BYTES) return refuse('too_large');
-  let o: unknown;
-  try { o = JSON.parse(text); } catch { return refuse('malformed'); }
+  const o = parseJsonSafe(text);
   if (!isObj(o)) return refuse('not_transfer_file');
   if (o.format !== FILE_FORMAT) return refuse('not_transfer_file');
   if (o.v !== 1) return refuse('protocol');
@@ -185,7 +200,7 @@ export function parseFile(text: string): ParsedFile {
   try {
     headerBytes = fromB64u(o.header);
     if (headerBytes.length > MAX_HEADER_BYTES) return refuse('malformed', 'The header is too large.');
-    header = JSON.parse(fromUtf8(headerBytes));
+    header = parseJsonSafe(fromUtf8(headerBytes));
   } catch (e) {
     if (e instanceof TransferRefused) throw e;
     return refuse('malformed');
@@ -262,23 +277,39 @@ function fieldOk(t: F, v: unknown): boolean {
 
 const optional = (t: F) => typeof t === 'string' ? t.endsWith('?') : !Array.isArray(t);
 
+const FIELD_NAMES = Object.fromEntries(RECORD_KINDS.map((k) => [k, new Set(Object.keys(ROW_FIELDS[k]))])) as Record<RecordKind, Set<string>>;
+
+/**
+ * Check one incoming row and return a fresh copy holding only its own, known fields. Own-property checks only: a
+ * name inherited from Object.prototype ("constructor", "toString", "__proto__") is an unknown field.
+ */
 export function validateRow(kind: RecordKind, row: unknown): Row {
   if (!isObj(row)) return refuse('invalid_payload', `A ${kind} row is not an object.`);
-  const spec = ROW_FIELDS[kind];
+  const names = FIELD_NAMES[kind];
   for (const k of Object.keys(row)) {
-    if (!(k in spec)) return refuse('invalid_payload', k === 'pin_hash' ? 'A staff row carries a PIN hash.' : `Unknown field "${k}" in a ${kind} row.`);
+    if (!names.has(k)) return refuse('invalid_payload', k === 'pin_hash' ? 'A staff row carries a PIN hash.' : `Unknown field "${k}" in a ${kind} row.`);
   }
-  for (const [k, t] of Object.entries(spec)) {
-    if (!(k in row) && !optional(t)) return refuse('invalid_payload', `A ${kind} row has no "${k}".`);
-    if (!fieldOk(t, row[k])) return refuse('invalid_payload', `Field "${k}" of a ${kind} row is not valid.`);
+  const out: Row = {};
+  for (const [k, t] of Object.entries(ROW_FIELDS[kind])) {
+    const present = has(row, k);
+    if (!present && !optional(t)) return refuse('invalid_payload', `A ${kind} row has no "${k}".`);
+    const v = present ? row[k] : undefined;
+    if (!fieldOk(t, v)) return refuse('invalid_payload', `Field "${k}" of a ${kind} row is not valid.`);
+    if (present) out[k] = v;
   }
-  return row;
+  return out;
 }
 
-/** Content of a row for comparison: canonical JSON of the shared schema fields only (absent = null). */
+/** A nested value as it travels in a file (JSON): keys with undefined dropped, nothing else changed. */
+const asSent = (v: unknown): unknown => (v !== null && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v);
+
+/**
+ * Content of a row for comparison: the shared schema fields only. A top-level field that is absent counts as null;
+ * nested values (objects, lists) are compared as they are, nulls included (same rule as the Android reader).
+ */
 export function rowContent(kind: RecordKind, row: Row): Row {
   const out: Row = {};
-  for (const k of Object.keys(ROW_FIELDS[kind])) out[k] = row[k] ?? null;
+  for (const k of FIELD_NAMES[kind]) out[k] = has(row, k) && row[k] != null ? asSent(row[k]) : null;
   return out;
 }
 
@@ -321,8 +352,8 @@ export function validatePayload(p: unknown, header: TransferHeader): TransferPay
     if (!Array.isArray(records[k])) return refuse('invalid_payload', `"${k}" is not a list.`);
     total += (records[k] as unknown[]).length;
     const seen = new Set<string>();
-    for (const row of records[k] as unknown[]) {
-      const r = validateRow(k, row);
+    records[k] = (records[k] as unknown[]).map((row) => validateRow(k, row));
+    for (const r of records[k] as Row[]) {
       if (seen.has(r.id as string)) return refuse('invalid_payload', `A ${k} id appears twice.`);
       seen.add(r.id as string);
     }
@@ -383,9 +414,9 @@ export async function openPayload(parsed: ParsedFile, pairKey: Uint8Array): Prom
     if (e instanceof OpenError || e instanceof Error) return refuse('decrypt');
     throw e;
   }
-  let payload: unknown;
-  try { payload = JSON.parse(fromUtf8(plain)); } catch { return refuse('invalid_payload'); }
-  return validatePayload(payload, parsed.header);
+  let text: string;
+  try { text = fromUtf8(plain); } catch { return refuse('invalid_payload'); }
+  return validatePayload(parseJsonSafe(text, 'invalid_payload'), parsed.header);
 }
 
 export interface OpenContext extends Importer {
