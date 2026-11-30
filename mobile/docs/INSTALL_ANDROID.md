@@ -1,4 +1,4 @@
-# Install ClinBridge Practice on Android
+# Install ClinBridge on Android
 
 A separate, Practice-only offline prototype with **fictional patients only**. Never type real patient details and never photograph a real form. Firebase AI features are in the web application, not in this app.
 
@@ -13,9 +13,13 @@ A separate, Practice-only offline prototype with **fictional patients only**. Ne
 1. On the phone, open the release page linked from https://clinbridge-hackathon.web.app and download `clinbridge-android-practice.apk`.
 2. Open the downloaded file. Android asks to allow installing apps from your browser or file app: allow it for this one installation.
 3. Google Play Protect may say it does not know the app, because it does not come from a store. Compare the SHA-256 first (below), then choose to install.
-4. Open **ClinBridge Practice** and switch the permission for your browser off again if you like.
+4. Open **ClinBridge** and switch the permission for your browser off again if you like.
 
 With a cable and Android platform-tools: `adb install -r clinbridge-android-practice.apk`.
+
+## Update an installed app
+
+Install the new file **over** the installed app. **Never uninstall first**: uninstalling deletes every record on the phone. Android keeps the records only when the new file has the same signature, which is true for the files on the GitHub release page (0.1.0 → 0.2.0). A test build signed with another key is refused.
 
 ## Check the file (optional)
 
