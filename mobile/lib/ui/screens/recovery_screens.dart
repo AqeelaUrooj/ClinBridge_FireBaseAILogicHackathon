@@ -465,7 +465,7 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
             const SizedBox(height: 4),
             Text('Recovery Worklist — ${_shortUnit(app.unit)}', style: T.headlineMd.tr(-.025)),
             const SizedBox(height: 4),
-            Text('Check each downtime record against its sources before the FHIR file is prepared. Nothing is merged or sent.', style: T.bodySm.c(C.onSurfaceVariant)),
+            Text('Check each downtime record against its source. Nothing is merged or sent.', style: T.bodySm.c(C.onSurfaceVariant)),
             const SizedBox(height: 16),
             if (online) _metrics(pr) else _closed(app),
           ]),
@@ -485,7 +485,7 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Text('The list is empty', style: T.headlineSm),
                     const SizedBox(height: 4),
-                    Text('Build the list from every confirmed record of this downtime. Fixed rules mark possible duplicates, time conflicts and missing fields; a person decides.', style: T.bodySm.c(C.onSurfaceVariant)),
+                    Text('Lists every confirmed record of this downtime. Rules flag possible duplicates, time conflicts and missing fields; a person decides.', style: T.bodySm.c(C.onSurfaceVariant)),
                     const SizedBox(height: 12),
                     Btn('Build list', icon: Symbols.playlist_add, onTap: _build),
                   ]),

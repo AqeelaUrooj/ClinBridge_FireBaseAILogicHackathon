@@ -18,6 +18,7 @@ import '../../state/app_state.dart';
 import '../kit/kit.dart';
 import '../router.dart';
 import 'admin_nav.dart';
+import 'entry_screens.dart' show ClinBridgeLogo;
 
 /* ==================================================================================================================
  * Parts shared by the paper pages (paper_screens.dart) and the companion pages. "Rec" = one record being typed.
@@ -1852,7 +1853,7 @@ class AlertsScreen extends StatelessWidget {
         const RecRail(),
         Box(
           color: C.surfaceLow,
-          child: Row(children: [const Ic(Symbols.info, size: 20, color: C.secondary), const SizedBox(width: 8), Expanded(child: Text('Facts from the records on this phone at ${hm(now)}. "Due" means no record yet for that time. There is no score and no alarm.', style: T.bodySm.c(C.onSurfaceVariant)))]),
+          child: Row(children: [const Ic(Symbols.info, size: 20, color: C.secondary), const SizedBox(width: 8), Expanded(child: Text('Records on this phone at ${hm(now)}. "Due" means no record yet. No scores, no alarms.', style: T.bodySm.c(C.onSurfaceVariant)))]),
         ),
         _Section('Orders on hold', hold.length, hold, empty: 'No order is on hold.'),
         _Section('Critical lab results', lab.length, lab, empty: 'No critical lab result is recorded.'),
@@ -1946,11 +1947,16 @@ class _MoreScreenState extends State<MoreScreen> {
         Box(
           shadow: true,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('ClinBridge Practice', style: T.labelMd.s(14, 20)),
+            Row(children: [
+              const ClinBridgeLogo(size: 32),
+              const SizedBox(width: 8),
+              Expanded(child: Text('ClinBridge', style: T.labelMd.s(14, 20))),
+              Tag('PRACTICE MODE', bg: C.secondaryContainer, fg: C.onSecondaryContainer),
+            ]),
+            const SizedBox(height: 8),
+            Text('Prototype for nursing downtime drills. Fictional patients only; not for real patient care.', style: T.bodySm.c(C.onSurfaceVariant)),
             const SizedBox(height: 4),
-            Text('Practice only, with fictional patients. Records stay encrypted on this phone (${a.deviceId}).', style: T.bodySm.c(C.onSurfaceVariant)),
-            const SizedBox(height: 4),
-            Text('The app has no permission to use the internet. It can only read whether Android reports a network.', style: T.bodySm.c(C.onSurfaceVariant)),
+            Text('Records stay encrypted on this phone (${a.deviceId}). No internet permission; it only reads whether Android reports a network.', style: T.bodySm.c(C.onSurfaceVariant)),
             const SizedBox(height: 4),
             Text(kPolicyNote, style: T.bodySm.semi.c(C.onSurface)),
           ]),

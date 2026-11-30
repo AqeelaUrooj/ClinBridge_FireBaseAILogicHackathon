@@ -1017,11 +1017,11 @@ class _BatteryScreenState extends State<BatteryScreen> with WidgetsBindingObserv
           Tag('PRACTICE STEPS', bg: C.secondaryContainer, fg: C.secondary),
         ]),
         const SizedBox(height: 8),
-        step(1, 'Plug In the Charger', 'Use any charger on the ward. The battery level on this page is read again every 30 seconds.'),
+        step(1, 'Plug In the Charger', 'Use any ward charger. The level updates every 30 seconds.'),
         const SizedBox(height: 4),
         step(2, 'Use Paper Forms if the Phone Will Switch Off', 'Write on the paper downtime forms. Type them in later with the time the care was given.'),
         const SizedBox(height: 4),
-        step(3, 'After a Restart', 'Saved records stay encrypted on this phone and are read again after the next unlock. A form that was not saved has to be written again.'),
+        step(3, 'After a Restart', 'Saved records stay on this phone. An unsaved form must be written again.'),
       ]),
     );
   }

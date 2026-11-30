@@ -534,7 +534,7 @@ class _PaperCaptureScreenState extends State<PaperCaptureScreen> with WidgetsBin
               child: Text.rich(
                 TextSpan(children: [
                   TextSpan(text: 'Fictional practice documents only. ', style: T.bodySm.bold.c(C.onSurface).s(12, 16.5)),
-                  const TextSpan(text: 'Manual entry always works. A photo is stored, encrypted on this phone, only if you keep it.'),
+                  const TextSpan(text: 'Typing the values always works. A photo is kept only if you choose.'),
                 ]),
                 style: T.bodySm.s(12, 16.5).c(C.onSurfaceVariant),
               ),
@@ -713,7 +713,7 @@ class _PaperPreviewScreenState extends State<PaperPreviewScreen> {
                 Text.rich(
                   TextSpan(children: [
                     TextSpan(text: 'No automatic reading on this phone. ', style: T.bodySm.bold.s(12, 19.5)),
-                    const TextSpan(text: 'You type the values and check them against the paper. Keeping the photo stores it encrypted on this phone.'),
+                    const TextSpan(text: 'Type the values and check them against the paper.'),
                   ]),
                   style: T.bodySm.s(12, 19.5).c(C.onSurfaceVariant),
                 ),

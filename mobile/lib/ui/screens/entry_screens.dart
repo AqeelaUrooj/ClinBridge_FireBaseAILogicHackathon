@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -46,7 +45,7 @@ class TwoSides extends StatelessWidget {
   final Widget left, right;
   const TwoSides(this.left, this.right, {super.key});
   @override
-  Widget build(BuildContext context) => Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 2, children: [left, right]);
+  Widget build(BuildContext context) => Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 2, children: [left, right]);
 }
 
 /// Text that is written again every second (elapsed time).
@@ -95,253 +94,137 @@ class ErrorBox extends StatelessWidget {
       );
 }
 
-/* ------------------------------ Opening ------------------------------ */
+/* ------------------------------ Opening (splash) ------------------------------ */
 
-class OpeningScreen extends StatelessWidget {
+/// The ClinBridge logo of the web app (public/icon.svg), drawn as a vector so it is sharp on every phone.
+class ClinBridgeLogo extends StatelessWidget {
+  final double size;
+  const ClinBridgeLogo({super.key, this.size = 88});
+  @override
+  Widget build(BuildContext context) => Semantics(image: true, label: 'ClinBridge logo', child: CustomPaint(size: Size.square(size), painter: const _LogoPainter()));
+}
+
+class _LogoPainter extends CustomPainter {
+  const _LogoPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 64;
+    canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(12 * k)), Paint()..color = C.primaryContainer);
+    final line = Path()
+      ..moveTo(14 * k, 34 * k)
+      ..lineTo(24 * k, 34 * k)
+      ..lineTo(28 * k, 24 * k)
+      ..lineTo(36 * k, 44 * k)
+      ..lineTo(40 * k, 34 * k)
+      ..lineTo(50 * k, 34 * k);
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = C.tertiaryFixed
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5 * k
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Logo, name and tagline while the phone checks its encrypted records; then straight on, with no added wait.
+class OpeningScreen extends StatefulWidget {
   const OpeningScreen({super.key});
+  @override
+  State<OpeningScreen> createState() => _OpeningScreenState();
+}
+
+class _OpeningScreenState extends State<OpeningScreen> {
+  bool _left = false;
+
+  void _forward(AppState app) {
+    if (_left || app.vaultStatus == VaultStatus.checking) return;
+    _left = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!app.unlocked) return Go.vault(context);
+      app.signedIn ? Go.home(context) : Go.staff(context);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final status = app.vaultStatus;
-    void start() {
-      if (!app.unlocked) return Go.vault(context);
-      app.signedIn ? Go.home(context) : Go.staff(context);
-    }
-
-    final (storeText, storeColor) = switch (status) {
-      VaultStatus.checking => ('Checking records', C.outline),
-      VaultStatus.none => ('Not set up yet', C.outline),
-      VaultStatus.locked => ('Records locked', C.tertiaryFixedDim),
-      VaultStatus.unlocked => ('Encrypted vault open', C.tertiaryFixedDim),
-      VaultStatus.problem => ('Records need IT', C.error),
-    };
-
+    _forward(app);
     return StatusIcons(
-      light: false,
-      child: PhonePage(
-        pad: const EdgeInsets.fromLTRB(S.md, 0, S.md, S.xl),
-        children: [
-          // Downtime and practice rail
-          Box(
-            color: C.primaryContainer,
-            shadow: true,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              TwoSides(
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Dot(C.tertiaryFixedDim, size: 10),
-                  const SizedBox(width: 4),
-                  Flexible(child: Text('DOWNTIME MODE READY', style: T.badge.c(C.tertiaryFixed))),
-                ]),
-                Tag('PRACTICE', bg: C.secondaryContainer, fg: C.onSecondaryContainer, style: T.labelSm.tr(0.025), pad: const EdgeInsets.symmetric(horizontal: 4, vertical: 2)),
-              ),
-              const SizedBox(height: 8),
-              TwoSides(
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Ic(Symbols.shield, size: 15, color: C.tertiaryFixedDim),
-                  const SizedBox(width: 6),
-                  Flexible(child: Text('Local Encrypted Store', style: T.bodySm.c(C.onPrimaryContainer))),
-                ]),
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Ic(Symbols.wifi_off, size: 15, color: C.onPrimaryContainer),
-                  const SizedBox(width: 4),
-                  Flexible(child: Text('Works offline', style: T.bodySm.c(C.onPrimaryContainer))),
-                ]),
-              ),
-            ]),
-          ),
-          const SizedBox(height: S.lg),
-          const _Hero(),
-          const SizedBox(height: S.lg),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: S.sm),
-            child: Column(children: [
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                const Ic(Symbols.medical_services, size: 20, color: C.secondary),
-                const SizedBox(width: 6),
-                Flexible(child: Text('BEDSIDE DOWNTIME DRILLS', style: T.labelMd.tr(0.05).c(C.onSurfaceVariant))),
-              ]),
-              const SizedBox(height: 4),
-              Semantics(header: true, child: Text('ClinBridge', style: T.headlineLg.tr(-0.025), textAlign: TextAlign.center)),
-              const SizedBox(height: 4),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 300),
-                child: Text('Bedside charting practice with fictional patients for EHR network downtime.', style: T.bodyMd.c(C.onSurfaceVariant), textAlign: TextAlign.center),
-              ),
-            ]),
-          ),
-          const SizedBox(height: S.xl),
-          const IntrinsicHeight(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: _Feature(Symbols.bolt, 'Instant save', 'On this phone')),
-              SizedBox(width: S.sm),
-              Expanded(child: _Feature(Symbols.sync_saved_locally, 'Local review', 'Before any export')),
-            ]),
-          ),
-          const SizedBox(height: S.xl),
-          DecoratedBox(
-            decoration: const BoxDecoration(boxShadow: shadowSm),
-            child: Btn('Get started', kind: BtnKind.navy, style: T.bodyLg.bold, trailing: Symbols.arrow_forward, onTap: status == VaultStatus.checking ? null : start),
-          ),
-          const SizedBox(height: 6),
-          Tap(
-            onTap: () => Go.checklistPreview(context),
-            label: 'Review Downtime Protocol Checklist',
-            expand: true,
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              const Ic(Symbols.help, size: 16, color: C.secondary),
-              const SizedBox(width: 6),
-              Flexible(child: Text('Review Downtime Protocol Checklist', style: T.labelMd.c(C.secondary), textAlign: TextAlign.center)),
-            ]),
-          ),
-          const SizedBox(height: 34),
-          Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: const BoxDecoration(color: C.surfaceLow, borderRadius: R.rFull),
-              child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  Dot(storeColor, size: 6),
-                  const SizedBox(width: 8),
-                  Flexible(child: Text(storeText, style: T.bodySm.tr(-0.025).c(C.onSurfaceVariant))),
-                ]),
-                Text('•', style: T.bodySm.c(C.outlineVariant)),
-                Text('THIS PHONE', style: T.mono(11, line: 14).c(C.onSurfaceVariant)),
-                Text('•', style: T.bodySm.c(C.outlineVariant)),
-                Text('Practice', style: T.labelSm.c(C.onSurfaceVariant)),
-              ]),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Hero extends StatelessWidget {
-  const _Hero();
-  @override
-  Widget build(BuildContext context) {
-    Widget glow(Color c) => ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 40, sigmaY: 40, tileMode: TileMode.decal), child: Container(width: 192, height: 192, decoration: BoxDecoration(color: c, borderRadius: R.rFull)));
-    return DecoratedBox(
-      decoration: const BoxDecoration(borderRadius: R.rXl, boxShadow: shadowSm, color: C.surfaceLowest),
-      child: ClipRRect(
-        borderRadius: R.rXl,
-        child: Stack(children: [
-          Positioned(right: -48, top: -48, child: glow(C.secondaryContainer.withValues(alpha: 0.4))),
-          Positioned(left: -48, bottom: -48, child: glow(C.tertiaryFixed.withValues(alpha: 0.3))),
-          Padding(
-            padding: const EdgeInsets.all(S.md),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 320),
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: ClipRRect(borderRadius: R.rLg, child: Image.asset('assets/art/opening.png', fit: BoxFit.contain, semanticLabel: 'Drawing: a nurse with a tablet beside a resting patient')),
+      light: true,
+      child: Scaffold(
+        backgroundColor: C.primaryContainer,
+        body: SafeArea(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(S.xl),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const ClinBridgeLogo(),
+                    const SizedBox(height: S.lg),
+                    Semantics(header: true, child: Text('ClinBridge', style: T.headlineLg.tr(-0.025).c(C.onPrimary), textAlign: TextAlign.center)),
+                    const SizedBox(height: 4),
+                    Text('Care continues.', style: T.bodyLg.c(C.primaryFixedDim), textAlign: TextAlign.center),
+                  ]),
                 ),
               ),
             ),
-          ),
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 12,
-            child: Align(
-              alignment: Alignment.bottomLeft,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(color: C.surfaceLow.withValues(alpha: 0.95), borderRadius: R.rBase, boxShadow: shadowSm),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Ic(Symbols.verified, size: 14, color: C.onSecondaryContainer),
-                  const SizedBox(width: 6),
-                  Flexible(child: Text('Practice · fictional data', style: T.labelSm.semi)),
-                ]),
-              ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: S.xl),
+              child: Center(child: Tag('PRACTICE', bg: C.secondaryContainer, fg: C.onSecondaryContainer, style: T.labelSm.tr(0.05), pad: const EdgeInsets.symmetric(horizontal: 8, vertical: 2))),
             ),
-          ),
-        ]),
+          ]),
+        ),
       ),
     );
   }
 }
 
-class _Feature extends StatelessWidget {
-  final IconData icon;
-  final String title, text;
-  const _Feature(this.icon, this.title, this.text);
-  @override
-  Widget build(BuildContext context) => Box(
-        radius: R.lg,
-        shadow: true,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(width: 32, height: 32, alignment: Alignment.center, decoration: const BoxDecoration(color: C.surfaceLow, borderRadius: R.rBase), child: Ic(icon, size: 18, color: C.secondary)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: T.labelMd),
-              Text(text, style: T.bodySm.c(C.onSurfaceVariant)),
-            ]),
-          ),
-        ]),
-      );
-}
+/* ------------------------------ Compact top bar of the vault and PIN screens ------------------------------ */
 
-/* ------------------------------ Three-tier rail of the PIN screen (also used by the vault screen) ------------------------------ */
-
-class _EntryRail extends StatelessWidget {
+/// One navy bar: state on the left (downtime, records), PRACTICE on the right. Wraps with large text.
+class _TopBar extends StatelessWidget {
   final Color dot;
-  final String title, unit, sub, badge, note, noteRight;
-  final Widget? right;
-  const _EntryRail({required this.dot, required this.title, this.right, required this.unit, required this.sub, required this.badge, required this.note, required this.noteRight});
-
+  final Widget left;
+  const _TopBar({required this.dot, required this.left});
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: const BoxDecoration(color: C.primaryContainer, boxShadow: shadowSm),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(
-            color: C.primary,
-            padding: const EdgeInsets.symmetric(horizontal: S.md, vertical: 4),
-            child: TwoSides(
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                Dot(dot),
-                const SizedBox(width: 6),
-                Flexible(child: Text(title.toUpperCase(), style: T.badge.c(C.secondaryFixed))),
-              ]),
-              right ?? const SizedBox(height: 16),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: S.md, vertical: S.sm),
-            child: Row(children: [
-              Container(width: 28, height: 28, alignment: Alignment.center, decoration: BoxDecoration(color: C.surfaceHigh.withValues(alpha: 0.2), borderRadius: R.rLg), child: const Ic(Symbols.domain, size: 18, color: C.primaryFixed)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(unit, style: T.headlineSm.s(17, 21.25).c(C.surfaceLowest)),
-                  Text(sub, style: T.bodySm.c(C.onPrimaryContainer)),
-                ]),
-              ),
-              const SizedBox(width: 8),
-              Tag(badge, icon: Symbols.school, bg: C.secondaryFixed.withValues(alpha: 0.2), fg: C.secondaryFixed),
-            ]),
-          ),
-          Container(
-            color: C.surfaceLowest,
-            padding: const EdgeInsets.fromLTRB(S.xl, 4, S.md, 4),
-            child: TwoSides(
-              Text(note, style: T.labelSm.semi.c(C.onSurfaceVariant).copyWith(fontFeatures: const [])),
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                const Ic(Symbols.verified_user, size: 12, color: C.onSurfaceVariant),
-                const SizedBox(width: 2),
-                Flexible(child: Text(noteRight, style: T.labelSm.c(C.onSurfaceVariant))),
-              ]),
-            ),
-          ),
+  Widget build(BuildContext context) => Container(
+        color: C.primary,
+        padding: const EdgeInsets.symmetric(horizontal: S.md, vertical: S.sm),
+        child: TwoSides(
+          Row(mainAxisSize: MainAxisSize.min, children: [Dot(dot), const SizedBox(width: 6), Flexible(child: left)]),
+          Tag('PRACTICE', icon: Symbols.school, bg: C.secondaryFixed.withValues(alpha: 0.2), fg: C.secondaryFixed),
+        ),
+      );
+}
+
+/// Small text link (48 dp high).
+class _Link extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final VoidCallback? onTap;
+  const _Link(this.icon, this.text, this.onTap);
+  @override
+  Widget build(BuildContext context) => Tap(
+        expand: true,
+        label: text,
+        onTap: onTap,
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Ic(icon, size: 18, color: C.secondary),
+          const SizedBox(width: 6),
+          Flexible(child: Text(text, style: T.labelMd.c(C.secondary), textAlign: TextAlign.center)),
         ]),
       );
 }
 
-/* ------------------------------ Vault ------------------------------ */
+/* ------------------------------ Vault (first-time setup and unlock) ------------------------------ */
 
 class VaultScreen extends StatefulWidget {
   const VaultScreen({super.key});
@@ -394,8 +277,8 @@ class _VaultScreenState extends State<VaultScreen> {
     final (icon, title, sub) = switch (status) {
       VaultStatus.checking => (Symbols.hourglass_empty, 'Checking this phone', 'Looking for encrypted records'),
       VaultStatus.none => (Symbols.lock, 'Set up this phone', 'Encrypted Practice store'),
-      VaultStatus.locked => (Symbols.lock, 'Records are locked', 'Encrypted Practice store'),
-      VaultStatus.unlocked => (Symbols.lock_open_right, 'Records are open', 'Encrypted Practice store'),
+      VaultStatus.locked => (Symbols.lock, 'Records are locked', 'Encrypted on this phone'),
+      VaultStatus.unlocked => (Symbols.lock_open_right, 'Records are open', 'Encrypted on this phone'),
       VaultStatus.problem => (Symbols.gpp_maybe, 'Records cannot be opened', 'Tell IT before you do anything else'),
     };
     final bad = status == VaultStatus.problem;
@@ -403,59 +286,51 @@ class _VaultScreenState extends State<VaultScreen> {
     return PopScope(
       canPop: !_busy, // the check in progress finishes on this page
       child: StatusIcons(
-      light: true,
-      child: PhonePage(
-        statusColor: C.primary,
-        header: _EntryRail(
-          dot: bad ? C.error : C.tertiaryFixedDim,
-          title: 'Practice records',
-          right: Text('Fictional patients only', style: T.bodySm.c(C.onPrimaryContainer)),
-          unit: 'ClinBridge Practice',
-          sub: 'Records on this phone',
-          badge: 'PRACTICE',
-          note: 'OFFLINE LOCAL STORAGE (AES-256)',
-          noteRight: 'On this phone',
+        light: true,
+        child: PhonePage(
+          statusColor: C.primary,
+          header: _TopBar(dot: bad ? C.error : C.tertiaryFixedDim, left: Text('CLINBRIDGE', style: T.badge.c(C.secondaryFixed))),
+          pad: const EdgeInsets.fromLTRB(S.md, 16, S.md, S.xl),
+          children: [
+            Box(
+              shadow: true,
+              child: Row(children: [
+                Container(width: 48, height: 48, alignment: Alignment.center, decoration: BoxDecoration(color: bad ? C.error : C.primaryContainer, borderRadius: R.rFull), child: Ic(icon, size: 24, color: bad ? C.onError : C.primaryFixed)),
+                const SizedBox(width: S.md),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Semantics(header: true, child: Text(title, style: T.headlineSm)),
+                    Text(sub, style: T.bodySm.c(C.onSurfaceVariant)),
+                  ]),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 16),
+            ...switch (status) {
+              VaultStatus.checking => const [Padding(padding: EdgeInsets.all(S.xl), child: Center(child: SizedBox(width: 32, height: 32, child: CircularProgressIndicator(strokeWidth: 3, color: C.primaryContainer))))],
+              VaultStatus.none => _setup(),
+              VaultStatus.locked => _locked(),
+              VaultStatus.unlocked => [Btn('Choose staff profile', kind: BtnKind.navy, radius: R.lg, style: T.headlineSm, icon: Symbols.badge, busy: _busy, onTap: () => Go.staff(context))],
+              VaultStatus.problem => _problem(app),
+            },
+          ],
         ),
-        pad: const EdgeInsets.fromLTRB(S.md, 16, S.md, S.xl),
-        children: [
-          Box(
-            shadow: true,
-            child: Row(children: [
-              Container(width: 48, height: 48, alignment: Alignment.center, decoration: BoxDecoration(color: bad ? C.error : C.primaryContainer, borderRadius: R.rFull), child: Ic(icon, size: 24, color: bad ? C.onError : C.primaryFixed)),
-              const SizedBox(width: S.md),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Semantics(header: true, child: Text(title, style: T.headlineSm)),
-                  Text(sub, style: T.bodySm.c(C.onSurfaceVariant)),
-                ]),
-              ),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          ...switch (status) {
-            VaultStatus.checking => const [Padding(padding: EdgeInsets.all(S.xl), child: Center(child: SizedBox(width: 32, height: 32, child: CircularProgressIndicator(strokeWidth: 3, color: C.primaryContainer))))],
-            VaultStatus.none => _setup(),
-            VaultStatus.locked => _locked(),
-            VaultStatus.unlocked => [Btn('Choose staff profile', kind: BtnKind.navy, radius: R.lg, style: T.headlineSm, icon: Symbols.badge, busy: _busy, onTap: () => Go.staff(context))],
-            VaultStatus.problem => _problem(app),
-          },
-        ],
       ),
-    ),
     );
   }
 
+  /// First-time setup: the prototype facts live here, said once.
   List<Widget> _setup() => [
-        const _Fact(Symbols.group, 'Fictional patients only. Never type real patient details and never photograph a real form.'),
-        const _Fact(Symbols.lock, 'Everything is kept in an encrypted store on this phone. It opens only on this phone, with the passphrase or the recovery code.'),
-        const _Fact(Symbols.wifi_off, 'No network is used. Nothing leaves this phone unless a person saves or prints a file.'),
+        const _Fact(Symbols.science, 'Prototype. Fictional patients only. Never enter real patient details.'),
+        const _Fact(Symbols.lock, 'Encrypted on this phone. Opens with the passphrase or recovery code.'),
+        const _Fact(Symbols.wifi_off, 'No internet. Nothing leaves this phone unless you save or print a file.'),
         const SizedBox(height: 4),
         const _PublicSecrets(),
         const SizedBox(height: 16),
         if (_error != null) ...[ErrorBox(_error!), const SizedBox(height: 10)],
         Btn(_busy ? 'Creating encrypted store' : 'Create encrypted Practice store', kind: BtnKind.navy, radius: R.lg, style: T.headlineSm, icon: Symbols.enhanced_encryption, busy: _busy, onTap: () => _run((a) => a.createVault())),
-        const SizedBox(height: 10),
-        const _Note('This makes a new random key and loads the fictional ward. It can take a few seconds.'),
+        const SizedBox(height: 4),
+        _Link(Symbols.checklist, 'Downtime checklist', _busy ? null : () => Go.checklistPreview(context)),
       ];
 
   List<Widget> _locked() {
@@ -495,20 +370,15 @@ class _VaultScreenState extends State<VaultScreen> {
             ]),
           ),
           const SizedBox(height: 4),
-          Tap(
-            expand: true,
-            label: useText,
-            onTap: _busy
+          _Link(
+            Symbols.edit_note,
+            useText,
+            _busy
                 ? null
                 : () => setState(() {
                       _secret.text = _recovery ? kPracticeRecoveryCode : kPracticePassphrase;
                       _error = null;
                     }),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              const Ic(Symbols.edit_note, size: 18, color: C.secondary),
-              const SizedBox(width: 6),
-              Flexible(child: Text(useText, style: T.labelMd.c(C.secondary))),
-            ]),
           ),
         ]),
       ),
@@ -530,18 +400,16 @@ class _VaultScreenState extends State<VaultScreen> {
       ),
       const SizedBox(height: 8),
       const _PublicSecrets(),
-      const SizedBox(height: 10),
-      const _Note('Locked records stay on this phone, unchanged. After they open, each person signs in with a PIN.'),
+      const SizedBox(height: 4),
+      _Link(Symbols.checklist, 'Downtime checklist', _busy ? null : () => Go.checklistPreview(context)),
     ];
   }
 
   List<Widget> _problem(AppState app) => [
         ErrorBox(app.vaultProblem ?? 'The encrypted records could not be checked.'),
         const SizedBox(height: 12),
-        const _Fact(Symbols.shield, 'This app changed nothing and deleted nothing.'),
-        const _Fact(Symbols.description, 'Use the paper downtime form until IT has looked at this phone.'),
-        const SizedBox(height: 4),
-        Btn('Back to opening page', kind: BtnKind.navy, radius: R.lg, style: T.headlineSm, icon: Symbols.arrow_back, onTap: () => Go.opening(context)),
+        const _Fact(Symbols.shield, 'Nothing was changed or deleted.'),
+        const _Fact(Symbols.description, 'Use paper downtime forms until IT has checked this phone.'),
       ];
 }
 
@@ -579,23 +447,7 @@ class _PublicSecrets extends StatelessWidget {
           const SizedBox(height: 2),
           Text(kPracticeRecoveryCode, style: T.mono(12, w: FontWeight.w700, line: 18)),
           const SizedBox(height: 8),
-          Text('These are the same for everyone. They protect fake data only and give no secrecy.', style: T.bodySm.c(C.onSurfaceVariant)),
-        ]),
-      );
-}
-
-class _Note extends StatelessWidget {
-  final String text;
-  const _Note(this.text);
-  @override
-  Widget build(BuildContext context) => Box(
-        color: C.surfaceContainer,
-        radius: R.lg,
-        pad: const EdgeInsets.all(10),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Padding(padding: EdgeInsets.only(top: 2), child: Ic(Symbols.lock, size: 16)),
-          const SizedBox(width: 8),
-          Expanded(child: Text(text, style: T.bodySm.s(12, 19.5).c(C.onSurfaceVariant))),
+          Text('Same for everyone. Protects fake data only.', style: T.bodySm.c(C.onSurfaceVariant)),
         ]),
       );
 }
@@ -645,7 +497,6 @@ class _SelectStaffScreenState extends State<SelectStaffScreen> {
     final picked = staff.where((p) => p.id == _picked).firstOrNull;
     final ev = app.downtime;
     final ehr = switch (app.phase) { Phase.down => 'EHR Offline ${elapsedHm(ev!.declaredAt, app.nowIso)}', Phase.online => 'Since down ${elapsedHm(ev!.declaredAt, app.nowIso)}', Phase.ready => 'EHR normal' };
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return StatusIcons(
       light: true,
@@ -663,7 +514,7 @@ class _SelectStaffScreenState extends State<SelectStaffScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: const BoxDecoration(color: C.tertiaryFixed, borderRadius: R.rFull, boxShadow: shadowSm),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [const Dot(C.onTertiaryFixed, size: 6), const SizedBox(width: 4), Text('PRACTICE DRILL', style: T.badge.c(C.onTertiaryFixed))]),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [const Dot(C.onTertiaryFixed, size: 6), const SizedBox(width: 4), Text('PRACTICE', style: T.badge.c(C.onTertiaryFixed))]),
               ),
             ]),
             const SizedBox(height: 6),
@@ -671,7 +522,7 @@ class _SelectStaffScreenState extends State<SelectStaffScreen> {
               Row(mainAxisSize: MainAxisSize.min, children: [
                 const Ic(Symbols.lock_open_right, size: 15, color: C.tertiaryFixedDim),
                 const SizedBox(width: 6),
-                Flexible(child: Text('Vault: Unlocked (Local Encrypted)', style: T.labelSm.c(C.tertiaryFixedDim))),
+                Flexible(child: Text('Records open', style: T.labelSm.c(C.tertiaryFixedDim))),
               ]),
               Text(ehr, style: T.bodySm.c(C.onPrimaryContainer.withValues(alpha: 0.9))),
             ),
@@ -686,25 +537,11 @@ class _SelectStaffScreenState extends State<SelectStaffScreen> {
               decoration: BoxDecoration(borderRadius: R.rLg, boxShadow: picked == null ? null : shadowMd),
               child: Btn(picked == null ? 'Select your name to continue' : 'Continue with ${picked.title}', icon: Symbols.how_to_reg, radius: R.lg, style: T.headlineSm, onTap: picked == null ? null : () => _continue(picked.id)),
             ),
-            if (!keyboard) ...[
-              const SizedBox(height: S.sm),
-              Unavailable(
-                reason: 'Hardware keys are not supported. Choose your name and use your PIN.',
-                child: SizedBox(
-                  height: 48,
-                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    const Ic(Symbols.key, size: 18, color: C.secondary),
-                    const SizedBox(width: 6),
-                    Flexible(child: Text('Unlock vault with hardware key', style: T.labelMd.c(C.secondary), maxLines: 2, overflow: TextOverflow.ellipsis)),
-                  ]),
-                ),
-              ),
-            ],
           ]),
         ),
         children: [
           TwoSides(
-            Semantics(header: true, child: Text('Staff Identity', style: T.headlineMd)),
+            Semantics(header: true, child: Text('Who is signing in?', style: T.headlineMd)),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: const BoxDecoration(color: C.surfaceHigh, borderRadius: R.rFull),
@@ -715,8 +552,6 @@ class _SelectStaffScreenState extends State<SelectStaffScreen> {
               ]),
             ),
           ),
-          const SizedBox(height: 4),
-          Text('Select your staff profile, then sign in with your PIN to open the fictional bedside records.', style: T.bodyMd.c(C.onSurfaceVariant)),
           const SizedBox(height: S.lg),
           GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -728,7 +563,7 @@ class _SelectStaffScreenState extends State<SelectStaffScreen> {
               child: Row(children: [
                 const Ic(Symbols.badge, size: 20, color: C.outline),
                 const SizedBox(width: 12),
-                Expanded(child: Field(_search, focus: _focus, label: 'Search staff by name or role', hint: 'Search staff by name or role...', action: TextInputAction.search, onChanged: (_) => setState(() {}))),
+                Expanded(child: Field(_search, focus: _focus, label: 'Search name or role', hint: 'Search name or role', action: TextInputAction.search, onChanged: (_) => setState(() {}))),
                 if (q.isEmpty)
                   const SizedBox(width: S.md)
                 else
@@ -745,19 +580,6 @@ class _SelectStaffScreenState extends State<SelectStaffScreen> {
             ),
           ),
           const SizedBox(height: S.lg),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: S.md, vertical: S.sm),
-            decoration: const BoxDecoration(color: C.surfaceLow, borderRadius: R.rLg),
-            child: TwoSides(
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                const Ic(Symbols.verified_user, size: 18, color: C.secondary),
-                const SizedBox(width: 8),
-                Flexible(child: Text('Practice Unit Roster', style: T.labelMd)),
-              ]),
-              Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: const BoxDecoration(color: C.surfaceHighest, borderRadius: R.rFull), child: Text('${staff.length} Active', style: T.labelSm.c(C.onSurfaceVariant))),
-            ),
-          ),
-          const SizedBox(height: S.lg),
           if (list.isEmpty)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: S.md, vertical: S.xl),
@@ -767,7 +589,7 @@ class _SelectStaffScreenState extends State<SelectStaffScreen> {
                 const SizedBox(height: 8),
                 Text('No clinicians matched', style: T.headlineSm, textAlign: TextAlign.center),
                 const SizedBox(height: 4),
-                Text('Check the spelling, or clear the search. Switched-off accounts are not listed.', style: T.bodySm.c(C.onSurfaceVariant), textAlign: TextAlign.center),
+                Text('Switched-off accounts are not listed.', style: T.bodySm.c(C.onSurfaceVariant), textAlign: TextAlign.center),
               ]),
             )
           else
@@ -775,21 +597,6 @@ class _SelectStaffScreenState extends State<SelectStaffScreen> {
               if (i > 0) const SizedBox(height: S.sm),
               _StaffCard(list[i], selected: list[i].id == _picked, lastSignIn: last[list[i].id], nowIso: app.nowIso, onTap: () => setState(() => _picked = list[i].id)),
             ],
-          const SizedBox(height: 20),
-          Box(
-            color: C.surfaceLow,
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Container(padding: const EdgeInsets.all(8), decoration: const BoxDecoration(color: C.surfaceLowest, borderRadius: R.rLg, boxShadow: shadowSm), child: const Ic(Symbols.medical_services, size: 20, color: C.secondary)),
-              const SizedBox(width: S.md),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Downtime Shift Assignment', style: T.labelMd),
-                  const SizedBox(height: 2),
-                  Text('Records you save after signing in carry this name and the time. They stay on this phone until an admin saves an export file.', style: T.bodySm.s(12, 19.5).c(C.onSurfaceVariant)),
-                ]),
-              ),
-            ]),
-          ),
         ],
       ),
     );
@@ -807,7 +614,7 @@ class _StaffCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = lastSignIn;
-    final status = t == null ? 'Not signed in on this phone' : 'Signed in ${hm(t)}${t.substring(0, 10) == nowIso.substring(0, 10) ? '' : ', ${dayLabel(t)}'}';
+    final status = t == null ? 'Not signed in here' : 'Signed in ${hm(t)}${t.substring(0, 10) == nowIso.substring(0, 10) ? '' : ', ${dayLabel(t)}'}';
     return Tap(
       onTap: onTap,
       selected: selected,
@@ -860,6 +667,7 @@ class PinScreen extends StatefulWidget {
 }
 
 class _PinScreenState extends State<PinScreen> {
+  /// Digits typed so far. Only kept in memory for the check; never logged, never shown, never saved.
   String _pin = '';
   bool _busy = false;
   String? _error;
@@ -868,6 +676,7 @@ class _PinScreenState extends State<PinScreen> {
   @override
   void dispose() {
     _countdown?.cancel();
+    _pin = '';
     super.dispose();
   }
 
@@ -887,20 +696,41 @@ class _PinScreenState extends State<PinScreen> {
     });
   }
 
+  /// Keys work only when no check is running, the person is not locked out and the account is on.
+  bool _open(AppState app) {
+    if (_busy || !app.unlocked) return false;
+    final row = app.store.get('practitioner', widget.staffId);
+    return row != null && Practitioner(row).active && app.pinLockedFor(widget.staffId) <= Duration.zero;
+  }
+
   void _digit(String d) {
-    if (_pin.length >= 4) return;
+    if (!_open(AppScope.read(context)) || _pin.length >= 4) return;
     setState(() {
       _pin += d;
       _error = null;
     });
+    // The fourth digit signs in at once, through the same checked path as before.
+    if (_pin.length == 4) _submit();
   }
 
+  void _backspace() {
+    if (_busy || _pin.isEmpty) return;
+    setState(() => _pin = _pin.substring(0, _pin.length - 1));
+  }
+
+  void _clear() {
+    if (_busy || _pin.isEmpty) return;
+    setState(() => _pin = '');
+  }
+
+  /// Exactly one check per completed PIN: [_busy] is set before the first await, and every key is closed until it ends.
   Future<void> _submit() async {
     if (_busy || _pin.length != 4) return;
     final app = AppScope.read(context);
+    final pin = _pin;
     setState(() => _busy = true);
     try {
-      final r = await app.signIn(widget.staffId, _pin);
+      final r = await app.signIn(widget.staffId, pin);
       if (!mounted) return;
       if (r.ok) return Go.home(context);
       setState(() {
@@ -932,184 +762,170 @@ class _PinScreenState extends State<PinScreen> {
     final off = p == null || !p.active;
     final mine = app.locked && app.user?.id == widget.staffId;
     final wrong = _error != null && !out;
-    final open = !out && !off && !_busy;
+    final open = _open(app);
 
-    final (bg, fg, icon, iconColor, text) = out
-        ? (C.secondaryFixed, C.onSecondaryFixed, Symbols.lock_clock, C.onSecondaryFixed, 'Too many wrong tries. Locked for ${_mmss(lockout)}')
+    final (bg, fg, icon, text) = out
+        ? (C.secondaryFixed, C.onSecondaryFixed, Symbols.lock_clock, 'Too many wrong tries. Locked for ${_mmss(lockout)}')
         : off
-            ? (C.errorContainer, C.onErrorContainer, Symbols.person_off, C.error, 'This account is switched off.')
-            : wrong
-                ? (C.errorContainer, C.onErrorContainer, Symbols.error, C.error, _error!)
-                : _pin.length == 4
-                    ? (C.tertiaryFixed.withValues(alpha: 0.3), C.onTertiaryFixedVariant, Symbols.check_circle, C.onTertiaryFixedVariant, 'PIN complete • Ready to sign in')
+            ? (C.errorContainer, C.onErrorContainer, Symbols.person_off, 'This account is switched off.')
+            : _busy
+                ? (C.surfaceLow, C.onSurfaceVariant, Symbols.hourglass_top, 'Checking PIN')
+                : wrong
+                    ? (C.errorContainer, C.onErrorContainer, Symbols.error, _error!)
                     : mine && _pin.isEmpty
-                        ? (C.surfaceLow, C.onSurfaceVariant, Symbols.phonelink_lock, C.secondary, app.lockReason == 'idle' ? 'Locked: nobody used it' : 'Locked by you')
-                        : (C.surfaceLow, C.onSurfaceVariant, Symbols.dialpad, C.secondary, 'Enter digit ${_pin.length + 1} of 4');
+                        ? (C.surfaceLow, C.onSurfaceVariant, Symbols.phonelink_lock, app.lockReason == 'idle' ? 'Locked: nobody used it' : 'Locked by you')
+                        : (C.surfaceLow, C.onSurfaceVariant, Symbols.dialpad, 'Enter digit ${_pin.length + 1} of 4');
+
+    final downText = ev == null ? null : () => !app.unlocked ? '' : app.phase == Phase.down ? '${elapsedHms(ev.declaredAt, app.nowIso)} offline' : 'since down ${elapsedHms(ev.declaredAt, app.nowIso)}';
 
     return StatusIcons(
       light: true,
-      child: PhonePage(
-        statusColor: C.primary,
-        header: _EntryRail(
-          dot: app.phase == Phase.down ? C.error : C.tertiaryFixedDim,
-          title: phaseRail(app.phase),
-          right: ev == null
-              ? null
-              : Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Ic(Symbols.timer, size: 14, color: C.onPrimaryContainer),
-                  const SizedBox(width: 4),
-                  Flexible(child: Ticking(() => !app.unlocked ? '' : app.phase == Phase.down ? '${elapsedHms(ev.declaredAt, app.nowIso)} offline' : 'since down ${elapsedHms(ev.declaredAt, app.nowIso)}', style: T.bodySm.c(C.onPrimaryContainer))),
+      child: Scaffold(
+        backgroundColor: C.surface,
+        body: Column(children: [
+          ColoredBox(
+            color: C.primary,
+            child: SafeArea(
+              bottom: false,
+              child: _TopBar(
+                dot: app.phase == Phase.down ? C.error : C.tertiaryFixedDim,
+                left: Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Text(phaseRail(app.phase).toUpperCase(), style: T.badge.c(C.secondaryFixed)),
+                  if (downText != null) Ticking(downText, style: T.bodySm.c(C.onPrimaryContainer)),
                 ]),
-          unit: app.unit,
-          sub: 'Practice phone • Works offline',
-          badge: 'PRACTICE DRILL',
-          note: 'OFFLINE LOCAL STORAGE ACTIVE (AES-256)',
-          noteRight: 'On this phone',
-        ),
-        pad: const EdgeInsets.fromLTRB(S.md, 16, S.md, S.xl),
-        children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 396),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Box(
-                  shadow: true,
-                  child: Row(children: [
-                    SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Stack(children: [
-                        Container(alignment: Alignment.center, decoration: const BoxDecoration(color: C.primaryContainer, borderRadius: R.rFull), child: Text(p?.initials ?? '?', textScaler: TextScaler.noScaling, style: T.headlineSm.tr(0.025).c(C.primaryFixed))),
-                        if (!off) const Positioned(right: 1, bottom: 1, child: Ic(Symbols.check, size: 10, color: C.onTertiary)),
-                      ]),
-                    ),
-                    const SizedBox(width: S.md),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                          Text(p?.title ?? 'Unknown person', style: T.headlineSm),
-                          if (p != null) Tag(p.roleLabel, bg: C.surfaceContainer, fg: C.onSurfaceVariant, style: T.labelSm, pad: const EdgeInsets.symmetric(horizontal: 6, vertical: 2)),
-                        ]),
-                        if (p != null) Text('${unitShort(app.unit)} ${roleWords(p)}', style: T.bodySm.c(C.onSurfaceVariant)),
-                      ]),
-                    ),
-                    const SizedBox(width: 8),
-                    Tap(
-                      label: 'Switch to another person',
-                      onTap: _busy ? null : () => Go.staff(context),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        decoration: const BoxDecoration(color: C.surfaceLow, borderRadius: R.rLg),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [Text('Switch', style: T.labelMd.c(C.secondary)), const SizedBox(width: 4), const Ic(Symbols.swap_horiz, size: 16, color: C.secondary)]),
+              ),
+            ),
+          ),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  // Fits without scrolling on a 360 dp phone, also with large text; scrolls only on smaller screens.
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: box.maxHeight),
+                    child: IntrinsicHeight(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(S.md, S.md, S.md, S.sm),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 396),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                              _person(app, p, off),
+                              const SizedBox(height: S.md),
+                              Semantics(header: true, child: Text('Enter your PIN', style: T.headlineSm.tr(-0.025), textAlign: TextAlign.center)),
+                              const SizedBox(height: S.md),
+                              SizedBox(height: 24, child: Center(child: _Dots(_pin.length, color: out || off ? C.outline : wrong ? C.error : null))),
+                              const SizedBox(height: S.sm),
+                              Center(
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: Container(
+                                    constraints: const BoxConstraints(minHeight: 28),
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                    decoration: BoxDecoration(color: bg, borderRadius: R.rFull),
+                                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                      Ic(icon, size: 14, color: fg),
+                                      const SizedBox(width: 4),
+                                      Flexible(child: Text(text, style: T.labelSm.c(fg), textAlign: TextAlign.center)),
+                                    ]),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: S.md),
+                              Expanded(child: Align(alignment: Alignment.bottomCenter, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 340, maxHeight: 4 * 64 + 3 * 8), child: _keypad(open)))),
+                              const SizedBox(height: S.sm),
+                              // The practice PIN is public on purpose (fictional staff only).
+                              Text('Practice PIN $kPracticePin', style: T.labelSm.c(C.onSurfaceVariant), textAlign: TextAlign.center),
+                            ]),
+                          ),
+                        ),
                       ),
-                    ),
-                  ]),
-                ),
-                const SizedBox(height: 24),
-                Semantics(header: true, child: Text('Enter 4-digit staff PIN', style: T.headlineSm.tr(-0.025).copyWith(fontFeatures: const []), textAlign: TextAlign.center)),
-                const SizedBox(height: 2),
-                Text('Your PIN is checked on this phone only', style: T.bodySm.c(C.onSurfaceVariant), textAlign: TextAlign.center),
-                const SizedBox(height: 20),
-                SizedBox(height: 32, child: Center(child: _Dots(_pin.length, color: out || off ? C.outline : wrong ? C.error : null))),
-                const SizedBox(height: 20),
-                Center(
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 28),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(color: bg, borderRadius: R.rFull),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Ic(icon, size: 14, color: iconColor),
-                        const SizedBox(width: 4),
-                        Flexible(child: Text(text, style: T.labelSm.c(fg))),
-                      ]),
                     ),
                   ),
                 ),
-                const SizedBox(height: 20),
-                Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 340), child: _keypad(open))),
-                const SizedBox(height: 16),
-                // Place of the export's simulation panel: the public practice PIN (as on the web sign-in page).
-                Box(
-                  color: C.surfaceLow,
-                  pad: const EdgeInsets.all(8),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    TwoSides(Text('PRACTICE SIGN-IN', style: T.labelSm.tr(0.05).c(C.outline)), Text('Fictional staff only', style: T.labelSm.c(C.onSurfaceVariant))),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                      decoration: const BoxDecoration(color: C.surfaceLowest, borderRadius: R.rLg),
-                      child: Text('Practice PIN for every person: $kPracticePin', style: T.labelSm, textAlign: TextAlign.center),
-                    ),
-                  ]),
-                ),
-                const SizedBox(height: 12),
-                DecoratedBox(
-                  decoration: BoxDecoration(borderRadius: R.rLg, boxShadow: open && _pin.length == 4 ? shadowMd : null),
-                  child: Btn(_busy ? 'Checking PIN' : 'Sign in to ${unitShort(app.unit)}', icon: Symbols.login, kind: BtnKind.navy, radius: R.lg, style: T.headlineSm, busy: _busy, onTap: open && _pin.length == 4 ? _submit : null),
-                ),
-                const SizedBox(height: 10),
-                const _Note('Patient records stay encrypted on this phone. Nothing is sent. An admin can save an export file after the downtime.'),
-              ]),
+              ),
             ),
           ),
-        ],
+        ]),
       ),
     );
   }
+
+  Widget _person(AppState app, Practitioner? p, bool off) => Box(
+        shadow: true,
+        pad: const EdgeInsets.fromLTRB(S.md, S.sm, S.sm, S.sm),
+        child: Row(children: [
+          Container(width: 40, height: 40, alignment: Alignment.center, decoration: const BoxDecoration(color: C.primaryContainer, borderRadius: R.rFull), child: Text(p?.initials ?? '?', textScaler: TextScaler.noScaling, style: T.labelMd.bold.c(C.primaryFixed))),
+          const SizedBox(width: S.md),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(p?.title ?? 'Unknown person', style: T.headlineSm, maxLines: 2, overflow: TextOverflow.ellipsis),
+              if (p != null) Text(p.title.endsWith(p.role) ? unitShort(app.unit) : '${p.roleLabel} · ${unitShort(app.unit)}', style: T.bodySm.c(C.onSurfaceVariant), maxLines: 2, overflow: TextOverflow.ellipsis),
+            ]),
+          ),
+          const SizedBox(width: 4),
+          Tap(
+            label: 'Switch to another person',
+            onTap: _busy ? null : () => Go.staff(context),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [Text('Switch', style: T.labelMd.c(C.secondary)), const SizedBox(width: 4), const Ic(Symbols.swap_horiz, size: 16, color: C.secondary)]),
+            ),
+          ),
+        ]),
+      );
 
   static String _mmss(Duration d) {
     final s = (d.inMilliseconds / 1000).ceil();
     return '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
   }
 
-  static const _letters = ['+', ' ', 'ABC', 'DEF', 'GHI', 'JKL', 'MNO', 'PQRS', 'TUV', 'WXYZ'];
-
   Widget _keypad(bool open) {
-    Widget key({required String label, required Widget child, required VoidCallback onTap, bool quiet = false}) => Expanded(
-          child: Opacity(
-            opacity: open ? 1 : 0.5,
-            child: Tap(
-              label: label,
-              expand: true,
+    final scale = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5);
+    // Each key fills its cell (at least 48 dp high) and is one button for TalkBack.
+    Widget key({required String id, required String label, required Widget child, required VoidCallback onTap, bool quiet = false}) => Expanded(
+          child: Semantics(
+            button: true,
+            enabled: open,
+            label: label,
+            excludeSemantics: true,
+            onTap: open ? onTap : null,
+            child: GestureDetector(
+              key: ValueKey('pin-key-$id'),
+              behavior: HitTestBehavior.opaque,
               onTap: open ? onTap : null,
-              child: Container(
-                width: double.infinity,
-                constraints: const BoxConstraints(minHeight: 56),
-                decoration: BoxDecoration(color: quiet ? C.surfaceLow : C.surfaceLowest, borderRadius: R.rXl, boxShadow: quiet ? null : shadowSm),
-                child: Center(heightFactor: 1, child: child),
+              child: Opacity(
+                opacity: open ? 1 : 0.5,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: quiet ? C.surfaceLow : C.surfaceLowest, borderRadius: R.rXl, boxShadow: quiet ? null : shadowSm),
+                  child: child,
+                ),
               ),
             ),
           ),
         );
-    Widget digit(int n) => key(
-          label: '$n',
-          onTap: () => _digit('$n'),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('$n', style: T.vital.s(22, 22)),
-            const SizedBox(height: 2),
-            Text(_letters[n], style: T.labelSm.s(10, 10).tr(0.05).c(C.outline)),
-          ]),
-        );
-    Widget row(List<Widget> k) => Row(children: [k[0], const SizedBox(width: 10), k[1], const SizedBox(width: 10), k[2]]);
+    Widget digit(int n) => key(id: '$n', label: '$n', onTap: () => _digit('$n'), child: Text('$n', textScaler: scale, style: T.vital.s(24, 28)));
+    Widget row(List<Widget> k) => Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [k[0], const SizedBox(width: 8), k[1], const SizedBox(width: 8), k[2]]));
     return Column(children: [
       row([digit(1), digit(2), digit(3)]),
-      const SizedBox(height: 10),
+      const SizedBox(height: 8),
       row([digit(4), digit(5), digit(6)]),
-      const SizedBox(height: 10),
+      const SizedBox(height: 8),
       row([digit(7), digit(8), digit(9)]),
-      const SizedBox(height: 10),
+      const SizedBox(height: 8),
       row([
-        key(label: 'Clear', quiet: true, onTap: () => setState(() => _pin = ''), child: Text('CLEAR', style: T.labelMd.c(C.onSurfaceVariant))),
+        key(id: 'clear', label: 'Clear', quiet: true, onTap: _clear, child: Text('CLEAR', textScaler: scale, style: T.labelMd.c(C.onSurfaceVariant))),
         digit(0),
-        key(label: 'Delete last digit', quiet: true, onTap: () => setState(() => _pin = _pin.isEmpty ? '' : _pin.substring(0, _pin.length - 1)), child: const Ic(Symbols.backspace, size: 24, color: C.onSurfaceVariant)),
+        key(id: 'back', label: 'Delete last digit', quiet: true, onTap: _backspace, child: const Ic(Symbols.backspace, size: 24, color: C.onSurfaceVariant)),
       ]),
     ]);
   }
 }
 
-/// Masked dots; the next one shows its small marker as in the export. [color]: all dots in one state colour.
+/// Masked dots: never the digits. [color]: all dots in one state colour.
 class _Dots extends StatelessWidget {
   final int filled;
   final Color? color;

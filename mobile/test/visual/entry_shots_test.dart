@@ -52,7 +52,8 @@ Future<void> widths(WidgetTester t, Harness h, String folder, Widget Function() 
 void main() {
   visual('opening', (t) async {
     const d = 'clinbridge_opening_screen';
-    final h = await real(t, () => designHarness());
+    // The splash stays only while the phone is checked: picture it before the check.
+    final h = Harness.make(seed: designSeed());
     addTearDown(h.dispose);
     await pumpPhone(t, h, home: const OpeningScreen());
     await shot(t, '$d/first');
@@ -140,15 +141,14 @@ void main() {
     await settle(t);
     await shot(t, '$d/full');
     await key('7');
-    await settle(t);
-    await shot(t, '$d/complete');
-    await tapText(t, find.text('Sign in to Ward 4B'));
+    await shot(t, '$d/checking');
+    await work(t);
     await shot(t, '$d/pin_wrong');
     for (var i = 0; i < 4; i++) {
       for (final n in ['1', '3', '5', '7']) {
         await key(n);
       }
-      await tapText(t, find.text('Sign in to Ward 4B'));
+      await work(t);
     }
     await shot(t, '$d/lockout');
     await pumpPhone(t, h, home: const PinScreen(staffId: 's-dc'));

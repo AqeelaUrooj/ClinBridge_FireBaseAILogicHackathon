@@ -9,7 +9,7 @@
 
     <!-- Records never leave the phone through a backup or a device transfer. -->
     <application
-        android:label="ClinBridge Practice"
+        android:label="ClinBridge"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
