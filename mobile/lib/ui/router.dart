@@ -156,6 +156,9 @@ class Go {
   static void ward(BuildContext c) => _root(c, 'ward', const Need(), (_) => const WardScreen());
   static Future<void> verify(BuildContext c, String patientId, {void Function(BuildContext c)? then}) => _push<void>(c, 'verify', const Need(), (_) => VerifyPatientScreen(patientId: patientId, then: then));
 
+  /// The two-identifier check in place of the current page (a saved form): Back does not return to the form.
+  static Future<void> verifyInstead(BuildContext c, String patientId, {void Function(BuildContext c)? then}) => _replace<void>(c, 'verify', const Need(), (_) => VerifyPatientScreen(patientId: patientId, then: then));
+
   /// Chart of the verified patient on top of the ward (or admin home).
   static void summary(BuildContext c, String patientId) {
     home(c);

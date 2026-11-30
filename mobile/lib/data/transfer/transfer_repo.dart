@@ -841,6 +841,44 @@ String? lastTransferAt(Store s) => transferLog(s).firstOrNull?['at'] as String?;
 
 List<Doc> openConflicts(Store s) => [for (final r in s.all('m_transfer_conflict')) if (r['status'] == 'open') r];
 
+/* ------------------------------ Where a patient record came from ------------------------------ */
+
+String _sourceTime(String iso) {
+  final local = PracticeClock.toIso(ms(iso));
+  return '${hm(local)}, ${dayLabel(local).toUpperCase()}';
+}
+
+/// One line for the two-identifier check: where this phone's copy of the patient came from, read from the stored
+/// provenance (m_transfer_origin, m_transfer_log) and the patient's own origin. Nothing is changed.
+///  - registered on this phone (provisional, or later reconciled by a desktop file);
+///  - received in a desktop file (the file's time, as written by the desktop);
+///  - otherwise the Practice snapshot, or the patient list when there is no snapshot.
+String patientSourceLine(Store s, String patientId) {
+  final p = s.get('patient', patientId);
+  if (p == null) return '';
+  final origins = [
+    for (final rowId in [patientId, '$patientId#reconciliation'])
+      for (final o in s.where('m_transfer_origin', 'row_id', rowId))
+        if (o['table'] == 'patient') o,
+  ]..sort((a, b) => '${a['imported_at']}'.compareTo('${b['imported_at']}'));
+  String file(Doc o) {
+    final at = s.get('m_transfer_log', 'in/${o['package_id']}')?['file_created_at'] as String?;
+    return at == null ? 'DESKTOP FILE' : 'DESKTOP FILE ${_sourceTime(at)}';
+  }
+
+  final latest = origins.lastOrNull;
+  final cameInFile = origins.any((o) => o['how'] == 'inserted');
+  if (p['origin'] == 'nurse_provisional' && !cameInFile) {
+    final admits = [for (final e in s.where('encounter', 'patient_id', patientId)) if (e['admit_time'] is String) e['admit_time'] as String]..sort((a, b) => ms(a).compareTo(ms(b)));
+    final here = admits.isEmpty ? 'REGISTERED ON THIS PHONE' : 'REGISTERED ON THIS PHONE ${_sourceTime(admits.first)}';
+    if (Patient(p).provisional) return 'PROVISIONAL, $here';
+    return latest == null ? here : '$here, RECONCILED BY ${file(latest)}';
+  }
+  if (latest != null) return 'FROM ${file(latest)}';
+  final taken = s.all('snapshot').firstOrNull?['taken_at'] as String?;
+  return taken == null ? 'FROM THE PATIENT LIST' : 'FROM SNAPSHOT ${hm(taken)}, ${dayLabel(taken).toUpperCase()}';
+}
+
 /// A person looked at one conflict item. The records themselves stay as they are.
 void markReviewed(Ctx c, String itemId) => c.store.tx(() {
       transferStaff(c);

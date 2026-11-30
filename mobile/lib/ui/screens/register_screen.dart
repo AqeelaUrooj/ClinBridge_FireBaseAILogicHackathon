@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../data/repos/registration.dart';
@@ -103,7 +105,9 @@ class _RegisterState extends State<RegisterPatientScreen> {
       a.saved();
       if (!mounted) return;
       toast(context, 'Provisional patient saved');
-      await Go.verify(context, id, then: (c) => Go.summary(c, id));
+      // The form is finished: the check replaces it, so Back never shows the filled form (or saves it twice).
+      unawaited(Go.verifyInstead(context, id, then: (c) => Go.summary(c, id)));
+      return;
     } catch (e) {
       if (mounted) setState(() => _problem = problemText(e));
     }

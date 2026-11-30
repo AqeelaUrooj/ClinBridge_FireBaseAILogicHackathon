@@ -5,6 +5,7 @@ import 'package:clinbridge_practice/data/native.dart';
 import 'package:clinbridge_practice/data/transfer/transfer_repo.dart';
 import 'package:clinbridge_practice/ui/router.dart';
 import 'package:clinbridge_practice/ui/screens/companion_screens.dart';
+import 'package:clinbridge_practice/ui/screens/register_screen.dart';
 import 'package:clinbridge_practice/ui/screens/transfer_screens.dart';
 import 'package:clinbridge_practice/ui/screens/ward_screens.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -185,6 +186,27 @@ void main() {
     await write(t, 'Search patient, bed, or MRN', 'Thorne');
     expect(find.byType(ProvisionalTag), findsOneWidget);
     await shotTop(t, 'transfer_register_ward');
+    await done(t, h);
+  });
+
+  // Faults seen on the phone, 30 Nov 2026: Back after saving showed the filled form again, and the check said
+  // "FROM SNAPSHOT …" for a patient registered on this phone.
+  visual('after saving a provisional patient: the check names this phone; Back goes to the ward, never to the filled form', (t) async {
+    final h = await real(t, () => pairedPhone());
+    addTearDown(h.dispose);
+    await real(t, () => h.signIn('pr-ellis'));
+    h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, downtime: downtimeState('dt-desk-1', 'down', 1))));
+    await real(t, () => h.signIn('pr-park'));
+    await pumpPhone(t, h, home: const WardScreen(), width: w, height: ht, textScale: scale);
+    await registerOnScreen(t, openChart: false);
+    expect(find.textContaining(RegExp(r'^PROVISIONAL, REGISTERED ON THIS PHONE \d\d:\d\d, ')), findsOneWidget);
+    expect(find.textContaining('FROM SNAPSHOT'), findsNothing);
+    await shotTop(t, 'transfer_register_verify');
+    await back(t);
+    expect(find.byType(RegisterPatientScreen), findsNothing);
+    expect(find.byType(VerifyPatientScreen), findsNothing);
+    expect(find.byType(WardScreen), findsOneWidget);
+    expect(h.app.store.where('audit_log', 'action', 'patient_registered_provisional'), hasLength(1), reason: 'saved once');
     await done(t, h);
   });
 

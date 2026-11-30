@@ -39,7 +39,13 @@ export const ORIGIN_LABEL: Record<PatientOrigin, string> = {
   admission_registered: 'Registered here by admissions',
   nurse_provisional: 'Provisional, registered by a nurse during downtime',
 };
-export const originLabel = (p: Pick<Patient, 'origin'>) => (p.origin ? ORIGIN_LABEL[p.origin] : 'Patient list');
+/** [from]: for a patient that came in a transfer file, where it was registered ("the paired phone (…)"); never "here". */
+export function originLabel(p: Pick<Patient, 'origin'>, from?: string | null): string {
+  if (!p.origin) return 'Patient list';
+  if (from && p.origin === 'admission_registered') return `Registered by admissions on ${from}`;
+  if (from && p.origin === 'nurse_provisional') return `Provisional, registered by a nurse on ${from} during downtime`;
+  return ORIGIN_LABEL[p.origin];
+}
 
 export const IDENTITY_LABEL: Record<IdentityStatus, string> = {
   not_required: 'No reconciliation needed',

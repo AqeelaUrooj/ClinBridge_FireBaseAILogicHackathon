@@ -59,8 +59,9 @@ Future<void> recordPulse(WidgetTester t, int bpm) async {
   expect(find.text('Saved on this phone'), findsWidgets);
 }
 
-/// Ward → Register patient → the fictional patient [given] [family] → saved → two-identifier check → chart.
-Future<void> registerOnScreen(WidgetTester t, {String given = 'Rowan', String family = 'Thorne', String birth = '1979-04-12', String bed = '9B', String allergy = 'None known', String? shotName}) async {
+/// Ward → Register patient → the fictional patient [given] [family] → saved → two-identifier check → chart
+/// ([openChart] false: stops on the two-identifier check).
+Future<void> registerOnScreen(WidgetTester t, {String given = 'Rowan', String family = 'Thorne', String birth = '1979-04-12', String bed = '9B', String allergy = 'None known', String? shotName, bool openChart = true}) async {
   await press(t, 'Register patient');
   expect(find.byType(RegisterPatientScreen), findsOneWidget);
   await press(t, sem(RegExp(r'^Given name: ')));
@@ -77,6 +78,7 @@ Future<void> registerOnScreen(WidgetTester t, {String given = 'Rowan', String fa
   await press(t, 'Save provisional patient', wait: true);
   await until(t, find.byType(VerifyPatientScreen));
   expect(find.byType(ProvisionalTag), findsWidgets);
+  if (!openChart) return;
   await verifyBoth(t);
   expect(find.byType(PatientSummaryScreen), findsOneWidget);
   expect(find.byType(ProvisionalTag), findsWidgets);

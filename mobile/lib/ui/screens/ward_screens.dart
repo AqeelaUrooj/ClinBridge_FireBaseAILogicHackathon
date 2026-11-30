@@ -6,6 +6,7 @@ import '../../core/clock.dart';
 import '../../core/util.dart';
 import '../../data/repos/ops.dart';
 import '../../data/repos/registration.dart' show registrationBlocked;
+import '../../data/transfer/transfer_repo.dart' show patientSourceLine;
 import '../../domain/facts.dart';
 import '../../state/app_state.dart';
 import '../kit/kit.dart';
@@ -954,7 +955,7 @@ class _VerifyPatientScreenState extends State<VerifyPatientScreen> with _TwoIden
       return PhonePage(pad: const EdgeInsets.all(16), children: [const ErrorBox('This patient is not in the patient list on this phone.'), const SizedBox(height: 12), Btn('Go back to ward census', onTap: _toWard)]);
     }
     final p = f.patient, e = f.encounter;
-    final taken = app.store.all('snapshot').firstOrNull?['taken_at'] as String?;
+    final source = patientSourceLine(app.store, p.id);
     Widget line() => Container(height: 1, color: C.surfaceHighest, margin: const EdgeInsets.only(top: 8));
     Widget cap(String t) => Text(t, style: T.labelSm.tr(0.05).c(C.secondary));
 
@@ -1067,7 +1068,7 @@ class _VerifyPatientScreenState extends State<VerifyPatientScreen> with _TwoIden
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               cap('MRN NUMBER'),
                               Text(p.mrn, style: T.labelMd.bold.tr(0.025).c(C.primary)),
-                              Text(taken == null ? 'FROM THE PATIENT LIST' : 'FROM SNAPSHOT ${hm(taken)}, ${dayLabel(taken).toUpperCase()}', style: T.badge.c(C.onSurfaceVariant)),
+                              Text(source, style: T.badge.c(C.onSurfaceVariant)),
                             ]),
                           ),
                         ]),
