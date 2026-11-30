@@ -53,7 +53,8 @@ Future<void> recordPulse(WidgetTester t, int bpm) async {
   expect(find.byType(VitalsEditorScreen), findsOneWidget);
   await write(t, find.byKey(const ValueKey('v-heart_rate')), '$bpm');
   await press(t, 'Review entry');
-  expect(find.byType(VitalsReviewScreen), findsOneWidget);
+  if (find.byType(VitalsReviewScreen).evaluate().isEmpty) await shotTop(t, 'failed_vitals_editor');
+  if (find.byType(VitalsReviewScreen).evaluate().isEmpty) fail('no review page: ${screenText().join(' | ')}');
   await press(t, 'Save on device', twice: true, wait: true);
   expect(find.text('Saved on this phone'), findsWidgets);
 }

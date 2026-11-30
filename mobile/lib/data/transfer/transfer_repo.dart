@@ -237,6 +237,33 @@ class ImportPreview {
   int get observations => (payload['records'] as Map)['entry'].length as int;
 }
 
+/// Latest time the file carries (admissions, record times, downtime changes). The Practice clock is moved past it on import,
+/// so a person never charts before an imported admission. Validated times only (validatePayload ran before).
+int latestIncomingTime(ImportPreview p) {
+  var max = 0;
+  void take(Object? iso) {
+    if (iso is! String || iso.isEmpty) return;
+    final t = DateTime.tryParse(iso)?.millisecondsSinceEpoch;
+    if (t != null && t > max) max = t;
+  }
+
+  final r = p.payload['records'] as Map;
+  for (final e in r['encounter'] as List) {
+    take((e as Map)['admit_time']);
+  }
+  for (final e in r['entry'] as List) {
+    take((e as Map)['care_time']);
+    take(e['entry_time']);
+  }
+  final d = p.payload['downtime'];
+  if (d is Map) {
+    for (final k in const ['declared_at', 'network_cleared_at', 'ended_at', 'changed_at']) {
+      take(d[k]);
+    }
+  }
+  return max;
+}
+
 class _Rollback implements Exception {
   final ImportOutcome outcome;
   const _Rollback(this.outcome);

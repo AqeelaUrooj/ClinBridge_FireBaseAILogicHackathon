@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clinbridge_practice/core/clock.dart';
 import 'package:clinbridge_practice/core/util.dart';
 import 'package:clinbridge_practice/data/audit.dart';
 import 'package:clinbridge_practice/data/repos/entries.dart';
@@ -24,6 +25,14 @@ void main() {
   Map<String, List<Doc>> snapshot() => {for (final t in [...kClinicalTables, ...kMobileTables]) t: h.app.store.all(t)};
 
   group('import', () {
+    test('the Practice clock moves past an imported admission, so the nurse can chart right away', () async {
+      final enc = {...hanaEncounter(), 'admit_time': '2026-11-30T15:40:00.000Z'};
+      h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, records: {'patient': [hanaPatient()], 'encounter': [enc]})));
+      expect(ms(h.app.nowIso), greaterThanOrEqualTo(ms('2026-11-30T15:40:00.000Z')));
+      final e = createEntry(h.verified('pt-hana0001'), type: 'vital_sign', patientId: 'pt-hana0001', careTime: h.app.nowIso, values: {'heart_rate': 82}, clientKey: 'k-clock');
+      expect(e.patientId, 'pt-hana0001');
+    });
+
     test('summary first (nothing written), then one transaction: rows, provenance, history, one audit row', () {
       final file = desktopFile(seq: 1, records: {
         'patient': [hanaPatient()], 'encounter': [hanaEncounter()], 'allergy': [{'id': 'al-hana1', 'patient_id': 'pt-hana0001', 'substance': 'No known allergies', 'status': 'active'}],
