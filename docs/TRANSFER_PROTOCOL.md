@@ -70,7 +70,7 @@ A peer can be removed by an admin (audited). Data files are accepted only from a
 }
 ```
 
-- Rows use the shared schema field names exactly (`src/db/schema.ts` = Android `lib/data/schema.dart`). Ids are never renumbered.
+- Rows use the shared schema field names exactly (`src/db/schema.ts` = Android `lib/data/schema.dart`). Ids are never renumbered. A writer sends only the shared schema fields of each table (unset optional fields may be absent or `null`); a reader refuses the whole file if a row has a field outside them (e.g. `pin_hash`), an unknown record kind, or an `entry` without exactly one `vital_sign` child.
 - `practitioner` rows carry only `id`, `name`, `initials`, `role`, `active`. **Never `pin_hash`.** An imported practitioner who is unknown locally is stored **inactive, with an empty PIN hash**, so they can be shown as an author but cannot sign in.
 - `entry` + `vital_sign`: only `type = "vital_sign"` entries **recorded on the source device** (`entry.device_id` = `source_device_id`) whose status is not `draft` (confirmed, corrected, entered-in-error), with their child row. A correction refers to the entry it replaces by `supersedes_id`. Entries that came from somewhere else (seed, an earlier import) are not sent back.
 - `unsupported`: per record type, how many records in scope were **not** included because v1 has no mapping (notes, med_admin, intake_output, lab_event, handoff, body map, photos, drafts…). Both apps show this before saving and after importing. Nothing is dropped silently.

@@ -42,3 +42,6 @@ logcat*.txt
 *.db-wal
 *.db-shm
 clinbridge-PRACTICE-export-*.json
+
+# Transfer cross-platform e2e exchange directory (fictional data, TEST keys)
+fixtures/transfer/e2e/out/
