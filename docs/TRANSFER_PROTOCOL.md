@@ -107,7 +107,7 @@ Any check failing before the summary refuses the whole file with a short reason.
 | Same `package_id` imported again | Refused: "Already imported on <date>". Nothing changes. |
 | `seq` ≤ highest `seq` already imported from that peer | Imported as **older**: new rows are added; changed rows and downtime from it are **not** applied. Shown as "Older file". |
 | Row id not present | Inserted as is. |
-| Row id present, same content | "Already here". Nothing changes. Content = canonical JSON of the shared schema fields. |
+| Row id present, same content | "Already here". Nothing changes. Content = canonical JSON of the shared schema fields; an absent field counts as `null`. |
 | `entry` / `vital_sign` id present, different content | **Never overwritten.** Local row kept; the incoming row is stored in the conflict list for review. |
 | `patient` / `encounter` / `allergy` id present, different content, on **Android**, file from the desktop, not older | Desktop is the authority for admission data: the local row is updated and the old values are kept in the change record (`m_transfer_change`). |
 | Same on the **desktop**, file from a phone | Never overwritten. If the desktop row is reconciled and the phone's row is the older provisional version of the same patient, "Already here (reconciled)". Otherwise a conflict for review. |
