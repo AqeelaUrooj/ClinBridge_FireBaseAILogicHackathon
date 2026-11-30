@@ -70,7 +70,7 @@ A peer can be removed by an admin (audited). Data files are accepted only from a
 }
 ```
 
-- Rows use the shared schema field names exactly (`src/db/schema.ts` = Android `lib/data/schema.dart`). Ids are never renumbered. A writer sends only the shared schema fields of each table (unset optional fields may be absent or `null`); a reader refuses the whole file if a row has a field outside them (e.g. `pin_hash`), an unknown record kind, or an `entry` without exactly one `vital_sign` child.
+- Rows use the shared schema field names exactly (`src/db/schema.ts` = Android `lib/data/schema.dart`). Ids are never renumbered. A writer sends only the shared schema fields of each table (unset optional fields may be absent or `null`); a reader refuses the whole file if a row has a field outside them (e.g. `pin_hash`, checked as own properties, so names like `constructor` or `__proto__` are unknown fields), a required field is missing or has the wrong type, an id appears twice, an unknown record kind, an `entry` whose `device_id` is not `source_device_id`, an `entry` without exactly one `vital_sign` child (or a `vital_sign` without its entry), a downtime state whose phase, revision and times do not match (down = 1, online = 2, ended = 3), a reconciliation with unknown values, or more than 50 000 rows. Files are at most **20 MB** (writers refuse to write a larger one; readers refuse to read it).
 - `practitioner` rows carry only `id`, `name`, `initials`, `role`, `active`. **Never `pin_hash`.** An imported practitioner who is unknown locally is stored **inactive, with an empty PIN hash**, so they can be shown as an author but cannot sign in.
 - `entry` + `vital_sign`: only `type = "vital_sign"` entries **recorded on the source device** (`entry.device_id` = `source_device_id`) whose status is not `draft` (confirmed, corrected, entered-in-error), with their child row. A correction refers to the entry it replaces by `supersedes_id`. Entries that came from somewhere else (seed, an earlier import) are not sent back.
 - `unsupported`: per record type, how many records in scope were **not** included because v1 has no mapping (notes, med_admin, intake_output, lab_event, handoff, body map, photos, drafts…). Both apps show this before saving and after importing. Nothing is dropped silently.
@@ -107,19 +107,29 @@ Any check failing before the summary refuses the whole file with a short reason.
 | Same `package_id` imported again | Refused: "Already imported on <date>". Nothing changes. |
 | `seq` ≤ highest `seq` already imported from that peer | Imported as **older**: new rows are added; changed rows and downtime from it are **not** applied. Shown as "Older file". |
 | Row id not present | Inserted as is. |
-| Row id present, same content | "Already here". Nothing changes. Content = canonical JSON of the shared schema fields; an absent field counts as `null`. |
-| `entry` / `vital_sign` id present, different content | **Never overwritten.** Local row kept; the incoming row is stored in the conflict list for review. |
-| `patient` / `encounter` / `allergy` id present, different content, on **Android**, file from the desktop, not older | Desktop is the authority for admission data: the local row is updated and the old values are kept in the change record (`m_transfer_change`). |
+| Row id present, same content | "Already here". Nothing changes. Content = canonical JSON of the shared schema fields; an absent top-level field counts as `null`; nested values are compared exactly as they are. |
+| `entry` id present, only `status` (and `change_reason`) differ, file from the entry's **authoring device** (`entry.device_id` = `source_device_id`), forward change only (`confirmed` → `corrected` or `confirmed` → `entered-in-error`), not older | **Status change applied** (the author device is the authority for its own records' status). Old values kept in the change/provenance record; audit `transfer_status_applied`. The correcting record arrives as a new entry with `supersedes_id`. |
+| `entry` / `vital_sign` id present, any other difference (another device, backwards, from draft, other fields changed) | **Never overwritten.** Local row kept; the incoming row is stored in the conflict list for review. |
+| `patient` / `encounter` / `allergy` id present, different content, on **Android**, file from the desktop, not older | Desktop is the authority for admission data: the shared fields of the local row are **replaced** (a field absent in the incoming row is removed locally) and the old values are kept in the change record (`m_transfer_change`). |
 | Same on the **desktop**, file from a phone | Never overwritten. If the desktop row is reconciled and the phone's row is the older provisional version of the same patient, "Already here (reconciled)". Otherwise a conflict for review. |
+| New patient in a file from a **phone** | Accepted only with `origin = nurse_provisional`, `identifier_kind = local_temporary`, `identity_status = pending_verification`; otherwise that patient and its dependants are rejected and listed. New encounters and allergies from a phone are accepted only for such provisional patients. |
 | New patient id whose family name + given name + birth date match a different local patient | Both kept. A **possible duplicate** item is added for review. Never merged automatically. |
 | Active encounter in a bed that another active local patient occupies | Imported. A **bed conflict** item is added for review. |
 | `entry` whose patient or encounter is neither local nor in the file | That row and its `vital_sign` are rejected and listed; the rest is imported. |
 | Practitioner unknown locally | Added inactive with an empty PIN hash (author display only). Known: left unchanged. |
-| Downtime state on Android | Applied only if newer: a different incident with a later `declared_at`, or the same incident with a higher `revision`. Older or equal: ignored and shown. Stored as the **received desktop status** with its receive time; mirrored into `downtime_event` with the desktop's incident id and `source = "desktop"`. A phone user cannot clear a mirrored incident; only a newer file from the desktop can. Connectivity never changes it. |
+| Downtime state on Android | Applied only if newer: a different incident with a later `declared_at`, or the same incident with a higher `revision`. Older or equal: ignored and shown. Stored as the **received desktop status** with its receive time; mirrored into `downtime_event` with the desktop's incident id and `source = "desktop"`. If a local incident already has that id without `source = "desktop"` (both apps start from the same Practice seed), it is the same incident: it is **taken over** as desktop-mirrored, old values kept in the change record. Once any desktop status was received, the phone's phase comes **only** from the latest desktop incident (revision 3 = Normal); the phone's own incidents are history. While a desktop is paired or a status was received, declaring, clearing, ending or starting a practice outage on the phone is refused ("Downtime is managed on the paired desktop."). Connectivity never changes anything. |
 | Downtime state in a file from a phone | Refused (phones are not an authority). |
 | Interrupted import (crash, storage error) | The transaction rolls back. Nothing is half-applied. The file can be imported again. |
 
 Clock differences: ordering uses `seq` and `revision`, never wall-clock times. Original `care_time`, `entry_time`, `performer_id`, `device_id` and `confirmed_*` are kept unchanged.
+
+### Sequence numbers
+
+A writer reserves the next `seq` **before** writing the file; a file that was not saved leaves a gap. Gaps are allowed; only a lower or equal `seq` makes a file "older".
+
+### Pairing keys
+
+The ECDH private key exists only until the pair key is derived (desktop: when the reply is made; phone: when the reply is imported). Cancelling, "codes differ", removing or replacing a pairing deletes its keys. A pending pairing can be confirmed or cancelled later. The desktop refuses pairing while a Real dataset has not finished its encryption setup, so keys are never stored unencrypted.
 
 ## 6. Provenance and audit
 

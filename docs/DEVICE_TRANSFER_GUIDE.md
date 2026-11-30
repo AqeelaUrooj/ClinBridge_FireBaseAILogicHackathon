@@ -36,14 +36,15 @@ Imported patients keep the desktop's patient id. The bedside identity check is s
 1. Phone: Device transfer → **Export** → save the file (vital signs recorded on this phone, and patients registered on this phone).
 2. Desktop: **Import a file** → summary → **Import**.
 
-Imported vital signs appear in the patient's normal vitals history with the original nurse, care time, entry time and device, plus a note "from <phone>". Importing the same file again is refused; nothing is duplicated.
+The desktop accepts only patients registered on the phone as provisional (and their stays and allergies); other patient changes from a phone are rejected and listed. Imported vital signs appear in the patient's normal vitals history with the original nurse, care time, entry time and device, plus a note "from <phone>". Importing the same file again is refused; nothing is duplicated.
 
 ## 4. Downtime state
 
 - The **desktop administrator** is the authority for the shared downtime incident: declare (System down, revision 1), clear the network with the checklist and PIN (Back online / recovery, revision 2), end (revision 3).
 - The phone shows **DESKTOP STATUS (BY FILE)** with the time it was received. It is the state **as of that file**, not a live connection.
 - A newer file updates it; an older file can never set it back.
-- On the phone nobody can clear an incident that came from the desktop. Wi-Fi or a working network never clears a downtime.
+- On the phone nobody can clear an incident that came from the desktop. Once a phone is paired with a desktop or has received a desktop status, its own downtime buttons are refused ("Downtime is managed on the paired desktop."). Wi-Fi or a working network never clears a downtime.
+- Both apps start with the same Practice incident; the first desktop file takes it over on the phone instead of creating a second one.
 - Phones never send a downtime state.
 
 ## 5. Provisional registration on the phone
@@ -61,7 +62,8 @@ Nothing is merged or overwritten silently:
 |---|---|
 | Same file again | Refused, nothing changes |
 | Older file | Only new records are added; changes and downtime from it are not applied |
-| A vital sign with the same id but different content | Local record kept; the other one goes to **Conflicts for review** |
+| A vital sign marked corrected or entered-in-error on the device that recorded it | The status change is applied on the other device (only forward, only from that device); the old status is kept in the record of changes |
+| A vital sign with the same id but any other difference | Local record kept; the other one goes to **Conflicts for review** |
 | Possible duplicate patient | Both kept; review item. Never merged automatically |
 | Two active patients in one bed | Both kept; bed conflict review item |
 | A record whose patient is unknown | Rejected and listed |
@@ -81,6 +83,7 @@ Each import, export, pairing step and review decision is in the device's own aud
 - The readable part of a file (header) contains device ids, labels, unit, time and a counter. No patient or staff data; file names contain only a date and a random id.
 - Pair keys stay in each device's encrypted store. They are not in desktop encrypted backups.
 - Anyone who has an unlocked paired device can export from it; protect devices as today (vault, PIN, lock).
+- Files are at most 20 MB; both apps refuse larger files.
 - A saved transfer file is the user's responsibility, like a FHIR export: delete it after import.
 - Practice and Real records never mix: the dataset is checked; Android is Practice only.
 
