@@ -15,6 +15,7 @@ import '../../domain/vitals.dart';
 import '../../state/app_state.dart';
 import '../kit/kit.dart';
 import '../router.dart';
+import 'transfer_screens.dart' show ProvisionalTag;
 
 /* ------------------------------ Shared chart pieces (summary, history, add sheet, vitals) ------------------------------ */
 
@@ -487,6 +488,7 @@ class _Hero extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 Text(f.patient.fullName, style: T.headlineSm),
+                if (f.patient.provisional) const ProvisionalTag(),
                 Text(f.ageSex, style: T.bodySm.c(C.onSurfaceVariant).semi),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -1423,6 +1425,7 @@ class _HistoryBanner extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text.rich(TextSpan(children: [TextSpan(text: f.patient.fullName, style: T.headlineSm.c(C.onPrimary)), TextSpan(text: '  ${f.ageSex}', style: T.bodySm.c(C.primaryFixedDim))])),
               Text('Bed ${f.bed} • MRN ${f.patient.mrn}', style: T.bodySm.c(C.onPrimaryContainer)),
+              if (f.patient.provisional) const Padding(padding: EdgeInsets.only(top: 4), child: ProvisionalTag()),
             ]),
           ),
           const SizedBox(width: 8),
