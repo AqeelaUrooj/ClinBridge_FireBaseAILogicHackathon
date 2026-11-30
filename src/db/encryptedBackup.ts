@@ -1,5 +1,5 @@
 import { canonicalJson, verifyChain, buildAuditRow } from './audit';
-import { PLAIN_TABLES } from './encryption';
+import { DEVICE_ONLY_TABLES, PLAIN_TABLES } from './encryption';
 import type { DowntimeDB, Dataset } from './db';
 import { photoDb, getPhoto, sealPhoto, type StoredPhoto } from './photos';
 import { requireKey } from './encryption';
@@ -73,7 +73,7 @@ export async function createEncryptedBackup(db: DowntimeDB, passphrase: string, 
   const tables: Record<string, Record<string, unknown>[]> = {};
   const manifestTables: BackupContent['manifest']['tables'] = {};
   for (const t of db.tables) {
-    if (PLAIN_TABLES.has(t.name)) continue; // key_store never leaves the laptop
+    if (PLAIN_TABLES.has(t.name) || DEVICE_ONLY_TABLES.has(t.name)) continue; // key_store and pair keys never leave the laptop
     const rows = (await t.toArray()) as Record<string, unknown>[];
     tables[t.name] = rows;
     manifestTables[t.name] = { count: rows.length, sha256: await tableHash(rows) };
@@ -149,7 +149,7 @@ export async function restoreEncryptedBackup(db: DowntimeDB, fileText: string, p
   if ((await photoDb(db).photos.count()) > 0) throw new Error('Restore only into empty records (photos exist). Nothing was restored.');
   const key = requireKey(db.name); // throws if locked; null = plain database (allowed only for unregistered/plain mode)
 
-  const names = Object.keys(content.tables).filter((n) => db.tables.some((t) => t.name === n) && !PLAIN_TABLES.has(n));
+  const names = Object.keys(content.tables).filter((n) => db.tables.some((t) => t.name === n) && !PLAIN_TABLES.has(n) && !DEVICE_ONLY_TABLES.has(n));
   await db.transaction('rw', names.map((n) => db.table(n)), async () => {
     for (const n of names) if (content.tables[n]!.length) await db.table(n).bulkAdd(content.tables[n]!);
   });

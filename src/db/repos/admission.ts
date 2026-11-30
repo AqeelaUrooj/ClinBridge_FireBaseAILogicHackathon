@@ -102,7 +102,7 @@ async function attempt<T>(work: () => Promise<T>): Promise<T> {
   throw new EntryWriteError('Another change was saved at the same moment several times. Try again.');
 }
 
-async function unitName(db: DowntimeDB): Promise<string> {
+export async function unitName(db: DowntimeDB): Promise<string> {
   const snap = await db.snapshot.orderBy('taken_at').last();
   return snap?.unit ?? (await db.device.toArray())[0]?.unit ?? 'Practice unit';
 }

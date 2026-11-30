@@ -331,11 +331,11 @@ describe('database version guard', () => {
     await db.open();
     db.close();
     const future = new Dexie(name); // a later ClinBridge build that went one version further
-    future.version(4).stores({ patient: 'id, mrn' });
+    future.version(5).stores({ patient: 'id, mrn' });
     await future.open();
     future.close();
     const thisBuild = new DowntimeDB('practice', name);
-    await expect(openWithMigration(thisBuild, clock, DEV)).rejects.toThrow(/saved by a newer ClinBridge version \(database version 4; this version knows 3\)/);
+    await expect(openWithMigration(thisBuild, clock, DEV)).rejects.toThrow(/saved by a newer ClinBridge version \(database version 5; this version knows 4\)/);
     const plainDexie = new Dexie(name); // what a build before version 3 does: no check, it simply opens
     plainDexie.version(2).stores({ patient: 'id, mrn' });
     await expect(plainDexie.open()).resolves.toBeTruthy();

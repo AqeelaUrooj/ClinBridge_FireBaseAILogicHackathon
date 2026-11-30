@@ -50,6 +50,14 @@ const ACTIONS: Record<string, [label: string, group: AuditGroup, icon: string]> 
   admin_override: ['Admin override', 'system', 'admin_panel_settings'],
   practice_staff_added: ['Practice staff account added', 'system', 'person_add'],
   practice_reset: ['Practice data reset', 'system', 'restart_alt'],
+  transfer_pair_reply: ['Phone pairing started (code shown)', 'system', 'phonelink_setup'],
+  transfer_pair_confirmed: ['Phone paired (codes matched)', 'system', 'phonelink_lock'],
+  transfer_pair_cancelled: ['Phone pairing cancelled (codes differed)', 'system', 'phonelink_erase'],
+  transfer_peer_removed: ['Paired phone removed', 'system', 'phonelink_off'],
+  transfer_export: ['Transfer file saved for a phone', 'system', 'upload_file'],
+  transfer_import: ['Transfer file imported from a phone', 'system', 'download'],
+  transfer_review: ['Transfer review item checked', 'system', 'fact_check'],
+  transfer_status_applied: ['Record status changed by its phone (transfer file)', 'records', 'block'],
 };
 
 export const auditLabel = (action: string): string => ACTIONS[action]?.[0] ?? action;

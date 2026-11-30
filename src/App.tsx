@@ -25,6 +25,7 @@ import { AdminLayout, SetupPage } from './features/admin/AdminPages';
 import { BackupPage } from './features/admin/BackupPage';
 import { SettingsPage } from './features/admin/SettingsPage';
 import { DevicesPage } from './features/admin/DevicesPage';
+import { TransferPage } from './features/admin/TransferPage';
 import { StaffPage } from './features/admin/StaffPage';
 import { SnapshotPage } from './features/admin/SnapshotPage';
 import { DowntimePage } from './features/admin/DowntimePage';
@@ -119,6 +120,7 @@ export function App() {
             <Route path="snapshot" element={<SnapshotPage />} />
             <Route path="staff" element={<StaffPage />} />
             <Route path="devices" element={<DevicesPage />} />
+            <Route path="transfer" element={<TransferPage />} />
             <Route path="audit" element={<AuditPage />} />
             <Route path="backup" element={<BackupPage />} />
             <Route path="settings" element={<SettingsPage />} />

@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import '../../core/clock.dart';
 import '../../core/util.dart';
 import '../../data/repos/ops.dart';
+import '../../data/repos/registration.dart' show registrationBlocked;
 import '../../domain/facts.dart';
 import '../../state/app_state.dart';
 import '../kit/kit.dart';
 import '../router.dart';
+import 'transfer_screens.dart' show DesktopStatusLine, ProvisionalTag;
 import 'entry_screens.dart' show ErrorBox, StatusIcons, Ticking, TwoSides, phaseRail, roleWords, unitShort;
 
 const _amber = Color(0xFFC18A28);
@@ -431,6 +433,10 @@ class _WardScreenState extends State<WardScreen> {
                 ),
             ]),
           ),
+          // Last desktop status received by file (never live), and provisional registration while the system is down.
+          const Padding(padding: EdgeInsets.only(top: 8), child: DesktopStatusLine()),
+          if (registrationBlocked(app.store, me) == null)
+            Padding(padding: const EdgeInsets.only(top: 8), child: Btn('Register patient', icon: Symbols.person_add, kind: BtnKind.quiet, height: 44, onTap: () => Go.register(context))),
           // Search. The touch area includes the space above and below the field.
           GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -656,6 +662,7 @@ class _PatientCard extends StatelessWidget {
                   Text.rich(TextSpan(children: [TextSpan(text: 'Att: ', style: T.labelMd.c(C.secondary)), TextSpan(text: '${e?.attending ?? 'not recorded'} • ${code ?? 'Code status not recorded'}')]), style: T.bodyMd),
                   const SizedBox(height: 8),
                   Wrap(spacing: 6, runSpacing: 6, children: [
+                    if (p.provisional) const ProvisionalTag(),
                     if (f.realAllergies.isEmpty)
                       chip(f.allergyText, f.allergies.isEmpty ? _amber : C.surfaceContainer, f.allergies.isEmpty ? C.surface : C.secondary)
                     else
@@ -888,6 +895,7 @@ class _VerifySheetState extends State<_VerifySheet> with _TwoIdentifiers {
           ),
           const SizedBox(height: 8),
           Text(p.fullName, style: T.headlineMd.c(C.primary)),
+          if (p.provisional) const Align(alignment: Alignment.centerLeft, child: ProvisionalTag()),
           Text('${f.ageSex} • DOB: ${dayLabel(p.birthDate)}', style: T.bodyMd.c(C.secondary)),
           Text('MRN: ${p.mrn}', style: T.labelMd.c(C.onSurfaceVariant)),
           const SizedBox(height: 8),
@@ -1043,6 +1051,7 @@ class _VerifyPatientScreenState extends State<VerifyPatientScreen> with _TwoIden
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                         cap('PATIENT FULL NAME'),
                         Text(p.fullName, style: T.vital.tr(-0.025).c(C.primary)),
+                        if (p.provisional) const Padding(padding: EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerLeft, child: ProvisionalTag())),
                         line(),
                         const SizedBox(height: 8),
                         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

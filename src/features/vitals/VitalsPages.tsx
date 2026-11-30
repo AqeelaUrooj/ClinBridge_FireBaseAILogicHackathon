@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { createEntry, listPatientEntries } from '../../db/repos/entries';
+import { originLabels } from '../../db/repos/transfer';
 import { isNurse, useApp, useSession } from '../../state/app';
 import { VITAL_RULES, isUnusual, type VitalKey } from '../../lib/vitals';
 import { dateTimeLabel, dayLabel, hm } from '../../lib/time';
@@ -84,7 +85,8 @@ export function VitalsPage() {
       listPatientEntries(db, patient.id), db.snapshot_result.where('patient_id').equals(patient.id).toArray(), db.practitioner.toArray(),
       encounter ? db.active_order.where('encounter_id').equals(encounter.id).toArray() : Promise.resolve([]),
     ]);
-    return { patientId: patient.id, items, results, names: new Map(staff.map((p) => [p.id, `${p.name}, ${p.role}`])), careOrders: orders.filter((o) => o.type === 'nursing' && o.status === 'active') };
+    const from = await originLabels(db, 'entry', items.filter((x) => x.entry.type === 'vital_sign').map((x) => x.entry.id));
+    return { patientId: patient.id, items, results, from, names: new Map(staff.map((p) => [p.id, `${p.name}, ${p.role}`])), careOrders: orders.filter((o) => o.type === 'nursing' && o.status === 'active') };
   }, [db, patient.id, encounter?.id]);
   const [second, setSecond] = useState<'sugar' | 'oxygen' | null>(null);
   const location = useLocation();
@@ -156,6 +158,13 @@ export function VitalsPage() {
         </Card>
       </div>
 
+      {data.from.size > 0 && (
+        <p role="note" className="font-body-sm text-body-sm text-on-surface-variant flex flex-wrap items-center gap-x-2">
+          <Icon name="phonelink" className="text-[16px] text-secondary" />
+          {[...new Set(data.from.values())].map((label) => `${[...data.from.values()].filter((l) => l === label).length} from ${label}`).join(' · ')}
+          <span>(imported by manual encrypted file transfer; original nurse, times and device kept)</span>
+        </p>
+      )}
       <Flowsheet rows={rows} names={data.names} />
       <div className="rounded-xl bg-surface-container-low border border-card-border px-space-md py-space-sm flex flex-wrap items-center justify-between gap-2 font-body-sm text-body-sm text-on-surface-variant">
         <Link to={`${base}/timeline`} className="min-h-9 inline-flex items-center gap-1.5 font-semibold text-primary underline"><Icon name="history" className="text-[16px]" />View the full history</Link>

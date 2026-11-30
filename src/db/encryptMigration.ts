@@ -1,7 +1,7 @@
 import { canonicalJson, verifyChain } from './audit';
 import { backupDb, readAll, type SchemaBackup } from './backup';
 import { decryptRow, getVaultMode, indexFieldsFromSpec, isEncryptedRow, PLAIN_TABLES, setVaultMode } from './encryption';
-import { V1_STORES, DB_VERSION, type DowntimeDB } from './db';
+import { ALL_STORES, DB_VERSION, type DowntimeDB } from './db';
 import { buildAuditRow } from './audit';
 import { createVault, readVaultRow, rawPlainRowCount } from './vault';
 import { sha256 } from '../lib/vaultCrypto';
@@ -47,7 +47,7 @@ export class MigrationVerifyError extends Error {
   }
 }
 
-const FIELDS = Object.fromEntries(Object.entries(V1_STORES).map(([t, s]) => [t, indexFieldsFromSpec(s)]));
+const FIELDS = Object.fromEntries(Object.entries(ALL_STORES).map(([t, s]) => [t, indexFieldsFromSpec(s)]));
 
 async function tableHashes(tables: Record<string, unknown[]>): Promise<Record<string, string>> {
   const out: Record<string, string> = {};

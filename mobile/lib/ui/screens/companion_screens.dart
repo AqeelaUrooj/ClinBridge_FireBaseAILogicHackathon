@@ -19,6 +19,7 @@ import '../kit/kit.dart';
 import '../router.dart';
 import 'admin_nav.dart';
 import 'entry_screens.dart' show ClinBridgeLogo;
+import 'transfer_screens.dart' show ProvisionalTag;
 
 /* ==================================================================================================================
  * Parts shared by the paper pages (paper_screens.dart) and the companion pages. "Rec" = one record being typed.
@@ -175,6 +176,7 @@ class RecPatientCard extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Wrap(spacing: 4, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 Text(f.patient.fullName, style: T.headlineSm),
+                if (f.patient.provisional) const ProvisionalTag(),
                 Tag(allergyBadge(f).toUpperCase(), bg: f.realAllergies.isEmpty ? C.surfaceHigh : C.errorContainer, fg: f.realAllergies.isEmpty ? C.onSurfaceVariant : C.onErrorContainer, pad: const EdgeInsets.symmetric(horizontal: 6, vertical: 2)),
                 const VerifiedMark(),
               ]),
@@ -1933,6 +1935,7 @@ class _MoreScreenState extends State<MoreScreen> {
           },
         ),
         _LineCard(icon: Symbols.pending_actions, title: 'Local review', text: 'Unfinished forms and drafts on this phone', onTap: () => Go.queue(context)),
+        _LineCard(icon: Symbols.sync_alt, title: 'Device transfer', text: 'Encrypted file with the paired desktop (manual)', onTap: () => Go.transfer(context)),
         _LineCard(icon: Symbols.print, title: 'Print & clipboard backup', text: 'Paper sheets from the records on this phone', onTap: () => Go.print(context)),
         _LineCard(icon: Symbols.checklist, title: 'Protocol checklist', text: admin ? 'Downtime steps' : 'Downtime steps (an admin ticks them)', onTap: () => Go.checklist(context)),
         _LineCard(icon: Symbols.battery_full, title: 'Battery status', text: 'What Android reports for this phone', onTap: () => Go.battery(context)),

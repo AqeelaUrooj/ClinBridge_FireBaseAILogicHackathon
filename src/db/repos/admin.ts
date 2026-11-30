@@ -14,7 +14,7 @@ import { needsReconciliation } from '../../lib/admission';
  * Admin actions. Every action checks that the actor is an active admin (not only the screen), writes
  * an audit row, and changes nothing clinical. Uses only fields of the final 19-table schema.
  */
-async function requireAdmin(db: DowntimeDB, actor: Actor): Promise<Practitioner> {
+export async function requireAdmin(db: DowntimeDB, actor: Actor): Promise<Practitioner> {
   const p = await db.practitioner.get(actor.userId);
   if (!p || !p.active || p.role !== 'admin') throw new EntryWriteError('Only an admin can do this.');
   return p;

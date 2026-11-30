@@ -63,6 +63,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     private var pendingSave: Pair<ByteArray, MethodChannel.Result>? = null
     private var pendingPick: MethodChannel.Result? = null
+    private var pendingFile: MethodChannel.Result? = null
     private var pendingPermission: MethodChannel.Result? = null
 
     private val createDocument = registerForActivityResult(
@@ -72,6 +73,13 @@ class MainActivity : FlutterFragmentActivity() {
         }
     ) { uri -> onSaveTarget(uri) }
     private val pickVisual = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> onPicked(uri) }
+
+    /** Transfer files: Android's own file picker (ACTION_OPEN_DOCUMENT), files on this phone only. No storage permission. */
+    private val openDocument = registerForActivityResult(
+        object : ActivityResultContracts.OpenDocument() {
+            override fun createIntent(context: Context, input: Array<String>): Intent = super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        }
+    ) { uri -> onFilePicked(uri) }
     private var cameraAsked = 0
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         cameraAsked++
@@ -149,6 +157,16 @@ class MainActivity : FlutterFragmentActivity() {
                 } catch (e: Exception) {
                     pendingPick = null
                     result.error("pick", "Android has no screen to choose a picture on this phone.", null)
+                }
+            }
+            "pickFile" -> {
+                if (pendingFile != null) { result.error("busy", "Another file choice is open.", null); return }
+                pendingFile = result
+                try {
+                    openDocument.launch(arrayOf("*/*"))
+                } catch (e: Exception) {
+                    pendingFile = null
+                    result.error("pick", "Android has no screen to choose a file on this phone.", null)
                 }
             }
             "camPermission" -> permission(call.arguments as Boolean, result)
@@ -273,15 +291,30 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private fun onFilePicked(uri: Uri?) {
+        val result = pendingFile ?: return
+        pendingFile = null
+        if (uri == null) { result.success(null); return }
+        worker.execute {
+            try {
+                val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+                val bytes = contentResolver.openInputStream(uri)!!.use { readLimited(it, "The file is larger than 20 MB.") }
+                runOnUiThread { result.success(mapOf("bytes" to bytes, "name" to (name ?: "file"))) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("pick", e.message, null) }
+            }
+        }
+    }
+
     /** Never more than 20 MB in memory. */
-    private fun readLimited(input: InputStream): ByteArray {
+    private fun readLimited(input: InputStream, tooLarge: String = "The picture is larger than 20 MB."): ByteArray {
         val limit = 20 * 1024 * 1024
         val out = ByteArrayOutputStream()
         val buf = ByteArray(64 * 1024)
         while (true) {
             val n = input.read(buf)
             if (n < 0) return out.toByteArray()
-            if (out.size() + n > limit) throw IllegalStateException("The picture is larger than 20 MB.")
+            if (out.size() + n > limit) throw IllegalStateException(tooLarge)
             out.write(buf, 0, n)
         }
     }

@@ -37,6 +37,7 @@ Built = works. No route is a placeholder any more; an unknown address shows an h
 | `/admin/snapshot` | Current patient list; import (Real records only, fake files refused) | Built |
 | `/admin/staff` | Add, switch off/on, new PIN | Built |
 | `/admin/devices` | Laptops, last clock check, record counts | Built |
+| `/admin/transfer` | Device transfer: pair a phone (6-digit code), export and import manual encrypted files, conflicts for review, history | Built |
 | `/admin/audit` | Change log, chain check, filter | Built |
 | `/admin/backup` | Encrypted backup file (separate backup passphrase) | Built |
 | `/admin/settings` | Clinical and security settings (read only, marked not approved) | Built |

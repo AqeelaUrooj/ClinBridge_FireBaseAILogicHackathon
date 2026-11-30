@@ -35,7 +35,7 @@ async function makeV1(name: string) {
 describe('DB v2 migration: entry.change_reason (P-02)', () => {
   it('keeps the final 19-table schema', () => {
     expect(TABLE_NAMES).toHaveLength(19);
-    expect(DB_VERSION).toBe(3);
+    expect(DB_VERSION).toBe(4);
   });
 
   it('backs up, copies every legacy reason, changes nothing else, and keeps the audit chain valid', async () => {
@@ -46,7 +46,7 @@ describe('DB v2 migration: entry.change_reason (P-02)', () => {
     const res = await openWithMigration(db, clock, 'dev-01');
     expect(res.migrated).toBe(true);
     expect(res.backupId).not.toBeNull();
-    expect(db.verno).toBe(3); // v1 → v2 (reasons) → v3 (admission lifecycle) in one open
+    expect(db.verno).toBe(4); // v1 → v2 (reasons) → v3 (admission lifecycle) → v4 (transfer tables) in one open
 
     const after = await db.entry.toArray();
     expect(after).toHaveLength(before.entries.length);

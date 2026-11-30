@@ -21,6 +21,13 @@ class PickedImage {
   const PickedImage(this.bytes, this.mime);
 }
 
+/// A file chosen in Android's file picker.
+class PickedFile {
+  final Uint8List bytes;
+  final String name;
+  const PickedFile(this.bytes, this.name);
+}
+
 class CameraInfo {
   final int textureId, width, height, rotation, run;
   final bool hasTorch;
@@ -57,6 +64,9 @@ abstract class NativeBridge {
 
   /// Android photo picker (no storage permission). Null when cancelled.
   Future<PickedImage?> pickImage();
+
+  /// Android's own file picker (ACTION_OPEN_DOCUMENT, no storage permission): bytes and display name. Null when cancelled.
+  Future<PickedFile?> pickFile();
 
   /// 'granted' | 'denied' | 'blocked'
   Future<String> cameraPermission({required bool ask});
@@ -119,6 +129,12 @@ class ChannelBridge implements NativeBridge {
   }
 
   @override
+  Future<PickedFile?> pickFile() async {
+    final m = await _ch.invokeMapMethod<String, Object?>('pickFile');
+    return m == null ? null : PickedFile(m['bytes'] as Uint8List, m['name'] as String);
+  }
+
+  @override
   Future<String> cameraPermission({required bool ask}) async => (await _ch.invokeMethod<String>('camPermission', ask))!;
   @override
   Future<void> openAppSettings() => _ch.invokeMethod('appSettings');
@@ -167,6 +183,10 @@ class FakeBridge implements NativeBridge {
   bool saveCancelled = false, printAvailable = true;
   Object? saveError;
   PickedImage? picked;
+
+  /// What the file picker returns next (null = cancelled); [pickFileError] is thrown instead when set.
+  PickedFile? pickedFile;
+  Object? pickFileError;
   String permission = 'granted', permissionAfterAsk = 'granted';
   Uint8List? capture;
   Object? cameraError;
@@ -225,6 +245,12 @@ class FakeBridge implements NativeBridge {
 
   @override
   Future<PickedImage?> pickImage() async => picked;
+  @override
+  Future<PickedFile?> pickFile() async {
+    if (pickFileError != null) throw pickFileError!;
+    return pickedFile;
+  }
+
   @override
   Future<String> cameraPermission({required bool ask}) async {
     if (ask && permission != 'granted') permission = permissionAfterAsk;

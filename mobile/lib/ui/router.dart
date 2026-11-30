@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/util.dart';
+import '../data/transfer/transfer_repo.dart';
 import '../domain/meds.dart';
 import '../state/app_state.dart';
 import 'screens/admin_screens.dart';
@@ -13,6 +14,8 @@ import 'screens/paper_screens.dart';
 import 'screens/patient_screens.dart';
 import 'screens/print_battery_screens.dart';
 import 'screens/recovery_screens.dart';
+import 'screens/register_screen.dart';
+import 'screens/transfer_screens.dart';
 import 'screens/vitals_screens.dart';
 import 'screens/ward_screens.dart';
 
@@ -196,6 +199,14 @@ class Go {
   static Future<void> queue(BuildContext c, {String? patientId}) => _push<void>(c, 'queue', const Need(), (_) => QueueScreen(patientId: patientId));
   static Future<void> alerts(BuildContext c) => _push<void>(c, 'alerts', const Need(), (_) => const AlertsScreen());
   static Future<void> more(BuildContext c) => _push<void>(c, 'more', const Need(), (_) => const MoreScreen());
+
+  // Device transfer (manual encrypted file, docs/TRANSFER_PROTOCOL.md) and provisional registration
+  static Future<void> transfer(BuildContext c) => _push<void>(c, 'transfer', const Need(), (_) => const DeviceTransferScreen());
+  static Future<void> pair(BuildContext c) => _push<void>(c, 'pair', const Need(admin: true), (_) => const PairScreen());
+  static Future<void> importSummary(BuildContext c, ImportPreview p) => _push<void>(c, 'import-summary', const Need(), (_) => ImportSummaryScreen(preview: p));
+  static Future<void> importResult(BuildContext c, ImportOutcome o) => _replace<void>(c, 'import-result', const Need(), (_) => ImportResultScreen(outcome: o));
+  static Future<void> transferHistory(BuildContext c) => _push<void>(c, 'transfer-history', const Need(), (_) => const TransferHistoryScreen());
+  static Future<void> register(BuildContext c) => _push<void>(c, 'register', const Need(nurse: true), (_) => const RegisterPatientScreen());
 
   // Admin
   static void readiness(BuildContext c) => _root(c, 'readiness', const Need(admin: true), (_) => const ReadinessScreen());
