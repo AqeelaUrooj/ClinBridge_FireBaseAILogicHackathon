@@ -44,7 +44,7 @@ Desktop: Web Crypto (`ECDH` P-256, `HKDF`, `AES-GCM`). Android: `pointycastle` (
 4. **Package key:** `HKDF-SHA-256(ikm = pair_key, salt = salt (32 random bytes per file), info = UTF-8("clinbridge-transfer/v1/data"), L = 32)`.
 5. **Encryption:** AES-256-GCM, 12-byte random IV per file, 128-bit tag appended to `ct`, **AAD = the raw header bytes**. A changed header, ciphertext, IV or salt fails to open.
 
-Keys at rest: the pair key and, during pairing only, the device's ECDH private key are stored in the existing encrypted stores (desktop: encrypted Dexie table under the vault key; Android: SQLCipher). The private key is deleted when pairing completes. Pair keys never leave the device. Database keys, PINs, PIN hashes, passphrases and recovery codes are never in any file.
+Keys at rest: the pair key is stored in the existing encrypted stores (desktop: encrypted Dexie table under the vault key; Android: SQLCipher). The desktop never stores its ECDH private key (it derives the pair key and code while making the reply); the phone keeps its private key only until it imports the reply (see section 5, Pairing keys). Pair keys never leave the device. Database keys, PINs, PIN hashes, passphrases and recovery codes are never in any file.
 
 ## 3. Pairing (in person, both sides confirm)
 
