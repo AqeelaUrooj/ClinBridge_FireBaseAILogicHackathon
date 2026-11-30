@@ -63,7 +63,7 @@ describe('product access', () => {
   });
 
   it('the published values are the documented ones', () => {
-    expect(readFileSync('mobile/pubspec.yaml', 'utf8')).toMatch(/^version: 0\.2\.0\+2\r?$/m); // the version shown before a release
+    expect(readFileSync('mobile/pubspec.yaml', 'utf8')).toMatch(/^version: 0\.3\.0\+3\r?$/m); // the version shown before a release
     if (!ANDROID_RELEASE) return;
     const { version, sha256, bytes } = ANDROID_RELEASE as AndroidRelease;
     const notes = readFileSync(`mobile/docs/RELEASE_NOTES_${version}.md`, 'utf8');
