@@ -65,7 +65,9 @@ export async function importPracticeSeed(db: DowntimeDB, seed?: SeedFile): Promi
 export async function resetPractice(db: DowntimeDB): Promise<SeedReport> {
   if (db.dataset !== 'practice') throw new Error('Only the Practice dataset can be reset.');
   // key_store is kept: it holds the Practice vault, so the reloaded seed is encrypted with the same key.
-  const tables = TABLE_NAMES.filter((n) => n !== 'key_store');
+  // Transfer history, review items and provenance go with the records they describe. Paired phones (transfer_peer,
+  // with their sequence counters) are kept: pairing is an in-person step, and counters must never go back.
+  const tables = [...TABLE_NAMES.filter((n) => n !== 'key_store'), 'transfer_log', 'transfer_conflict', 'transfer_origin'];
   await db.transaction('rw', tables.map((n) => db.table(n)), async () => {
     for (const name of tables) await db.table(name).clear();
   });

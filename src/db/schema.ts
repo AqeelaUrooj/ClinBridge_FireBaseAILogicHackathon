@@ -340,3 +340,101 @@ export const TABLE_NAMES = [
   'worklist_item', 'handoff', 'audit_log', 'key_store',
 ] as const;
 export type TableName = (typeof TABLE_NAMES)[number];
+
+/* ---------- E. Device transfer (DB version 4, docs/TRANSFER_PROTOCOL.md) ---------- */
+/* Desktop-only support tables. Not part of the shared clinical schema, never in a transfer file or a FHIR file. */
+
+export type TransferPeerStatus = 'pending' | 'trusted' | 'cancelled' | 'removed';
+
+/** A phone this laptop paired with (or is pairing with). Primary key = pairing_id. Pair key never leaves the laptop. */
+export interface TransferPeer {
+  id: string;
+  device_id: string;
+  label: string;
+  platform: 'desktop' | 'android';
+  dataset: 'practice' | 'live';
+  unit: string;
+  status: TransferPeerStatus;
+  /** The peer's ECDH public key (65-byte uncompressed point, base64url). */
+  peer_public_key: string;
+  /** This laptop's public key for this pairing. */
+  own_public_key: string;
+  /** This laptop's ECDH private key (JWK), kept only while the pairing is pending; deleted when it completes or is cancelled. */
+  own_private_jwk?: JsonWebKey | null;
+  /** HKDF pair key (base64url). Deleted when the pairing is cancelled or the peer is removed. */
+  pair_key?: string | null;
+  /** Six-digit verification code shown at pairing. */
+  code: string;
+  created_at: ISODateTime;
+  created_by: string;
+  trusted_at?: ISODateTime | null;
+  trusted_by?: string | null;
+  ended_at?: ISODateTime | null;
+  ended_by?: string | null;
+  /** Last `seq` written to this peer (data files). */
+  seq_out: number;
+  /** Highest `seq` imported from this peer. */
+  seq_in: number;
+  last_out_at?: ISODateTime | null;
+  last_in_at?: ISODateTime | null;
+}
+
+export interface TransferCounts {
+  [key: string]: number;
+}
+
+/** One file written or imported. Primary key = package_id (replay key). Never holds patient data or file contents. */
+export interface TransferLog {
+  id: string;
+  direction: 'in' | 'out';
+  kind: 'pair_reply' | 'data';
+  peer_id: string;
+  peer_device_id: string;
+  peer_label: string;
+  seq: number | null;
+  /** Writer's clock from the header (shown, never trusted for ordering). */
+  created_at: ISODateTime;
+  /** This laptop's time of the import or export. */
+  at: ISODateTime;
+  by: string;
+  file_name: string | null;
+  older: boolean;
+  counts: TransferCounts;
+}
+
+export type TransferConflictKind = 'row_conflict' | 'possible_duplicate' | 'bed_conflict' | 'rejected';
+
+/** An item for review after an import. The incoming rows are kept here; local rows are never overwritten. */
+export interface TransferConflict {
+  id: string;
+  package_id: string;
+  peer_device_id: string;
+  peer_label: string;
+  kind: TransferConflictKind;
+  table: string;
+  row_id: string;
+  /** The incoming row(s), exactly as received (for an entry: the entry and its vital sign). */
+  incoming: Record<string, unknown>[];
+  /** The local row it differs from or matches (ids only for duplicates and beds). */
+  local_ids: string[];
+  text: string;
+  status: 'open' | 'reviewed';
+  created_at: ISODateTime;
+  reviewed_by?: string | null;
+  reviewed_at?: ISODateTime | null;
+  decision?: string | null;
+}
+
+/** Provenance of an imported row. The row itself is not altered, so its content stays the same. Primary key = "<table>:<row id>". */
+export interface TransferOrigin {
+  id: string;
+  table: string;
+  row_id: string;
+  package_id: string;
+  source_device_id: string;
+  source_label: string;
+  imported_by: string;
+  imported_at: ISODateTime;
+}
+
+export const TRANSFER_TABLE_NAMES = ['transfer_peer', 'transfer_log', 'transfer_conflict', 'transfer_origin'] as const;

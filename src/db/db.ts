@@ -4,6 +4,7 @@ import { PUBLIC_DEMO } from '../config/publicDemo';
 import type {
   ActiveOrder, Allergy, AuditLog, Device, DowntimeEvent, Encounter, Entry, Handoff, IntakeOutput,
   KeyStore, LabEvent, MedAdmin, Note, Patient, Practitioner, Snapshot, SnapshotResult, VitalSign, WorklistItem,
+  TransferConflict, TransferLog, TransferOrigin, TransferPeer,
 } from './schema';
 
 /**
@@ -36,7 +37,19 @@ export const V1_STORES: Record<string, string> = {
   audit_log: 'id, &seq',
   key_store: 'id',
 };
-export const DB_VERSION = 3;
+/**
+ * Tables added in DB version 4 (encrypted desktop <-> Android file transfer, approved 30 Nov 2026). New tables only.
+ * Encrypted at rest like every clinical table: only the index fields below stay plain (no patient data in them).
+ */
+export const V4_STORES: Record<string, string> = {
+  transfer_peer: 'id, device_id, status',
+  transfer_log: 'id, peer_id, at',
+  transfer_conflict: 'id, package_id, status',
+  transfer_origin: 'id, package_id',
+};
+/** Every table of the current version with its index definition (what the encryption middleware needs). */
+export const ALL_STORES: Record<string, string> = { ...V1_STORES, ...V4_STORES };
+export const DB_VERSION = 4;
 
 /** Reason stored the pre-v2 way (inside entry.confirmed) during development. Read-only helper. */
 export function legacyReason(e: Pick<Entry, 'confirmed'>): string | null {
@@ -68,6 +81,10 @@ export class DowntimeDB extends Dexie {
   handoff!: Table<Handoff, string>;
   audit_log!: Table<AuditLog, string>;
   key_store!: Table<KeyStore, string>;
+  transfer_peer!: Table<TransferPeer, string>;
+  transfer_log!: Table<TransferLog, string>;
+  transfer_conflict!: Table<TransferConflict, string>;
+  transfer_origin!: Table<TransferOrigin, string>;
 
   constructor(public readonly dataset: Dataset, name = `downtimekit-${dataset}`) {
     super(name);
@@ -95,8 +112,18 @@ export class DowntimeDB extends Dexie {
       const fromV2 = pendingMigrationNotes.get(this.name); // a v1 database runs both upgrades in one open
       pendingMigrationNotes.set(this.name, { toVersion: 3, reasonsCopied: fromV2?.reasonsCopied ?? 0 });
     });
+    // Version 4 (encrypted desktop <-> Android file transfer, approved 30 Nov 2026, docs/TRANSFER_PROTOCOL.md): adds the
+    // four transfer tables (V4_STORES). New tables only: no existing row is rewritten, no existing index changes.
+    // ROLLBACK: once a version-4 build is live, a build before version 4 must NEVER be deployed again. A version-3
+    // build refuses a version-4 database (openWithMigration -> NewerDatabaseError: fail closed, nothing changed), so a
+    // rollback would lock every laptop out of its records until the version-4 build is back. Builds before version 3
+    // have no such check at all (see the version 3 note): never roll back to one either.
+    this.version(4).stores(V4_STORES).upgrade(() => {
+      const before = pendingMigrationNotes.get(this.name); // an older database runs every upgrade in one open
+      pendingMigrationNotes.set(this.name, { toVersion: 4, reasonsCopied: before?.reasonsCopied ?? 0 });
+    });
     // Encryption at rest (P-04): index fields stay plain, the rest of each row is AES-256-GCM. See encryption.ts.
-    this.use(encryptionMiddleware(this.name, V1_STORES));
+    this.use(encryptionMiddleware(this.name, ALL_STORES));
   }
 }
 

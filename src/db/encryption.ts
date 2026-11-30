@@ -66,6 +66,8 @@ export function requireKey(dbName: string): CryptoKey | null {
 }
 
 export const PLAIN_TABLES = new Set(['key_store']);
+/** Encrypted tables that never leave this laptop, not even in an encrypted backup: transfer pair keys (DB v4). */
+export const DEVICE_ONLY_TABLES = new Set(['transfer_peer']);
 
 /** Field names that an index needs, from a Dexie store spec like "id, patient_id, [device_id+counter]". */
 export function indexFieldsFromSpec(spec: string): string[] {

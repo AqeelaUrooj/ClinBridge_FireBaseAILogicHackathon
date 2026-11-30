@@ -2,7 +2,7 @@ import Dexie from 'dexie';
 import { canonicalJson, verifyChain, buildAuditRow } from './audit';
 import { backupDb } from './backup';
 import { DowntimeDB } from './db';
-import { clearVaultMode, getVaultMode, PLAIN_TABLES, setVaultMode } from './encryption';
+import { clearVaultMode, DEVICE_ONLY_TABLES, getVaultMode, PLAIN_TABLES, setVaultMode } from './encryption';
 import { createEncryptedBackup, openBackupFile, restoreEncryptedBackup } from './encryptedBackup';
 import { photoDb, rawPhotos } from './photos';
 import { createVault, rawFormatCounts, readVaultRow } from './vault';
@@ -78,7 +78,7 @@ async function restoreTest(db: DowntimeDB, fileText: string, passphrase: string,
     await createVault(scratch, tempPass);
     await restoreEncryptedBackup(scratch, fileText, passphrase, { clock, deviceId: 'restore-test' });
     for (const t of db.tables) {
-      if (PLAIN_TABLES.has(t.name) || t.name === 'audit_log') continue;
+      if (PLAIN_TABLES.has(t.name) || DEVICE_ONLY_TABLES.has(t.name) || t.name === 'audit_log') continue;
       const a = canon((await t.toArray()) as Record<string, unknown>[]);
       const b = canon((await scratch.table(t.name).toArray()) as Record<string, unknown>[]);
       if (a !== b) throw new Error(`table ${t.name} differs after restore`);
@@ -134,7 +134,7 @@ export async function prepareCleanup(db: DowntimeDB, opts: { clock: Clock; actor
   try {
     const { content } = await openBackupFile(fileText, opts.backupPassphrase, db.dataset);
     for (const t of db.tables) {
-      if (PLAIN_TABLES.has(t.name)) continue;
+      if (PLAIN_TABLES.has(t.name) || DEVICE_ONLY_TABLES.has(t.name)) continue;
       const rows = (await t.toArray()) as Record<string, unknown>[];
       const m2 = content.manifest.tables[t.name];
       if (t.name === 'audit_log') { if (!m2 || m2.count !== rows.length - 1) throw new Error('audit_log count differs'); continue; } // + backup_created row
