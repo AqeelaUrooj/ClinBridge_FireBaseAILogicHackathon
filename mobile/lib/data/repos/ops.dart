@@ -17,9 +17,17 @@ enum Phase { ready, down, online }
 
 const Map<Phase, String> kPhaseLabel = {Phase.ready: 'Normal', Phase.down: 'System down', Phase.online: 'Back online'};
 
+/// The open downtime the phone follows. The desktop admin is the downtime authority: an open incident received from the
+/// desktop (source 'desktop', mirrored by an imported transfer file) comes first; otherwise this phone's own latest one.
 DowntimeEvent? currentEvent(Store s) {
   final open = s.all('downtime_event').map(DowntimeEvent.new).where((e) => e.endedAt == null).toList()..sort((a, b) => ms(b.declaredAt).compareTo(ms(a.declaredAt)));
-  return open.firstOrNull;
+  return open.where((e) => e.fromDesktop).firstOrNull ?? open.firstOrNull;
+}
+
+const String kDesktopOwned = 'The desktop admin set this downtime status. Only a newer file from the desktop can change it.';
+
+void _notDesktop(DowntimeEvent ev) {
+  if (ev.fromDesktop) throw const AppError(kDesktopOwned);
 }
 
 Phase derivePhase(DowntimeEvent? ev) => ev == null ? Phase.ready : (ev.networkClearedAt == null ? Phase.down : Phase.online);
@@ -27,7 +35,8 @@ Phase derivePhase(DowntimeEvent? ev) => ev == null ? Phase.ready : (ev.networkCl
 /// Practice only: close the open practice outage and start a fresh one (web startPracticeOutageDrill).
 String startPracticeOutage(Ctx c) => c.store.tx(() {
       c.admin();
-      for (final row in c.store.all('downtime_event').where((e) => e['ended_at'] == null)) {
+      if (c.store.all('downtime_event').any((e) => e['ended_at'] == null && e['source'] == 'desktop')) throw const AppError(kDesktopOwned);
+      for (final row in c.store.all('downtime_event').where((e) => e['ended_at'] == null && e['source'] != 'desktop')) {
         final now = c.clock.nowIso();
         c.store.update('downtime_event', row['id'] as String, {'ended_at': now});
         c.audit('practice_drill_closed', 'downtime_event/${row['id']}', {'ended_at': now, 'practice_drill': true}, before: {'ended_at': null});
@@ -48,6 +57,7 @@ void clearNetwork(Ctx c, List<String> ticked, {required bool pinOk}) => c.store.
       if (!pinOk) throw const AppError('PIN is not right.');
       final ev = currentEvent(c.store);
       if (ev == null) throw const AppError('No downtime is open.');
+      _notDesktop(ev);
       if (ev.networkClearedAt != null) throw const AppError('The network was already cleared.');
       final now = c.clock.nowIso();
       c.store.update('downtime_event', ev.id, {'network_cleared_at': now, 'cleared_by': c.userId});
@@ -58,6 +68,7 @@ void endDowntime(Ctx c) => c.store.tx(() {
       c.admin();
       final ev = currentEvent(c.store);
       if (ev == null) throw const AppError('No downtime is open.');
+      _notDesktop(ev);
       if (ev.networkClearedAt == null) throw const AppError('Clear the network (Back online) before ending.');
       final open = c.store.all('worklist_item').where((w) => w['signed_off_at'] == null).length;
       if (open > 0) throw AppError('$open worklist items are not signed off yet.');
