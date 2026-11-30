@@ -10,7 +10,7 @@ describe('change-log words', () => {
   it('every action the app can write has plain words', () => {
     const files = [...readdirSync('src/db').map((f) => `src/db/${f}`), ...readdirSync('src/db/repos').map((f) => `src/db/repos/${f}`)].filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
     const text = files.map((f) => readFileSync(f, 'utf8')).join('\n');
-    const actions = [...text.matchAll(/(?:action: |push\(|, )'((?:entry|entered|staff|snapshot|downtime|network|vault|backup|worklist|handoff|photo|fhir|schema|plain|credential|enrollment|first_time|practice_drill)_[a-z_]+)'/g)].map((m) => m[1]!).filter((a) => !['snapshot_result', 'downtime_event', 'worklist_item', 'entry_id'].includes(a)); // table and field names
+    const actions = [...text.matchAll(/(?:action: |push\(|, )'((?:entry|entered|staff|snapshot|downtime|network|vault|backup|worklist|handoff|photo|fhir|schema|plain|credential|enrollment|first_time|practice_drill|transfer)_[a-z_]+)'/g)].map((m) => m[1]!).filter((a) => !['snapshot_result', 'downtime_event', 'worklist_item', 'entry_id', 'transfer_peer', 'transfer_log', 'transfer_conflict', 'transfer_origin'].includes(a)); // table and field names
     expect(new Set(actions).size).toBeGreaterThan(15);
     for (const a of new Set(actions)) expect(auditLabel(a), a).not.toBe(a);
   });
