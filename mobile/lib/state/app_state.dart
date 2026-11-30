@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
@@ -13,6 +15,7 @@ import '../data/repos/ops.dart' as ops;
 import '../data/schema.dart';
 import '../data/seed.dart';
 import '../data/store.dart';
+import '../data/transfer/transfer_repo.dart' as transfer;
 import '../data/vault.dart';
 
 enum VaultStatus { checking, none, locked, unlocked, problem }
@@ -78,6 +81,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   DowntimeEvent? get downtime => unlocked ? ops.currentEvent(store) : null;
   ops.Phase get phase => ops.derivePhase(downtime);
   String get nowIso => clock.nowIso();
+
+  /// The phone's own clock in UTC: transfer file times and receive times (the Practice clock is a scenario clock).
+  String get wallIso => wallNow().toUtc().toIso8601String();
 
   /* ------------------------------ Vault ------------------------------ */
 
@@ -343,6 +349,35 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     ops.clearNetwork(c, ticked, pinOk: true);
     saved();
     return r;
+  }
+
+  /* ------------------------------ Encrypted file transfer (docs/TRANSFER_PROTOCOL.md) ------------------------------ */
+
+  /// Every check of a transfer file up to the summary. Nothing is changed; a refusal throws TransferRefused.
+  transfer.ImportPreview previewImport(String text) {
+    final c = ctx();
+    transfer.transferStaff(c);
+    return transfer.inspectImport(store, text, deviceId: deviceId, unit: unit, userId: c.userId, nowIso: nowIso, wallIso: wallIso);
+  }
+
+  /// The person pressed Import. One transaction; the Practice clock never stays behind the received times.
+  transfer.ImportOutcome applyImport(transfer.ImportPreview p) {
+    final out = transfer.applyImport(ctx(), p, wallIso: wallIso);
+    clock.advanceTo(latestRecordedTime(store));
+    saved();
+    return out;
+  }
+
+  /// Builds the encrypted file for the paired desktop and opens Android's save screen. Recorded only once saved.
+  /// Returns the saved name, or null when the person cancelled.
+  Future<String?> exportTransfer() async {
+    final c = ctx();
+    final p = transfer.buildExport(c, unit: unit, wallUtc: wallNow());
+    final name = await native.saveFile(p.fileName, 'application/octet-stream', Uint8List.fromList(utf8.encode(p.text)));
+    if (name == null) return null;
+    transfer.recordExport(c, p, wallIso: wallIso);
+    saved();
+    return name;
   }
 
   /* ------------------------------ Idle and lifecycle ------------------------------ */

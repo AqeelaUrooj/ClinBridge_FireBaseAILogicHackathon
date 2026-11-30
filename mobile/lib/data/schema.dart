@@ -21,10 +21,19 @@ const List<String> kClinicalTables = [
 ///  m_resolution    recovery decision on one worklist item
 ///  m_assignment    staff member's own patient list
 ///  m_order_hold    explicit seeded Practice hold on an order
-const List<String> kMobileTables = [
+/// Added in database version 2 (manual encrypted file transfer, docs/TRANSFER_PROTOCOL.md; kTransferTables):
+///  m_transfer_peer     paired desktop: keys of an open pairing, pair key, status, file counters (seq)
+///  m_transfer_log      one row per imported or saved transfer file (append-only): replay key, counts, history
+///  m_transfer_conflict review items of an import: different observation, possible duplicate, bed conflict, rejected row
+///  m_transfer_origin   provenance of every imported row: table, row id, package, source device, who, when (append-only)
+///  m_transfer_change   old and new values of every row an import changed (append-only)
+///  m_transfer_status   last downtime status received from the desktop, with its receive time
+const List<String> kMobileTablesV1 = [
   'm_meta', 'm_pin_state', 'm_draft', 'm_entry_key', 'm_photo', 'm_body_finding', 'm_checklist',
   'm_attestation', 'm_shift_signoff', 'm_resolution', 'm_assignment', 'm_order_hold',
 ];
+const List<String> kTransferTables = ['m_transfer_peer', 'm_transfer_log', 'm_transfer_conflict', 'm_transfer_origin', 'm_transfer_change', 'm_transfer_status'];
+const List<String> kMobileTables = [...kMobileTablesV1, ...kTransferTables];
 
 const Map<String, List<String>> kIndexes = {
   'encounter': ['patient_id'], 'allergy': ['patient_id'], 'active_order': ['encounter_id'], 'snapshot_result': ['patient_id'],
@@ -32,6 +41,7 @@ const Map<String, List<String>> kIndexes = {
   'intake_output': ['entry_id'], 'note': ['entry_id'], 'lab_event': ['entry_id'], 'worklist_item': ['entry_id'],
   'handoff': ['patient_id'], 'm_body_finding': ['patient_id'], 'm_draft': ['owner_id'], 'm_resolution': ['item_id'],
   'm_assignment': ['practitioner_id'], 'm_order_hold': ['order_id'],
+  'm_transfer_origin': ['row_id'], 'm_transfer_conflict': ['package_id'], 'm_transfer_log': ['peer_id'],
 };
 
 String? _s(Doc m, String k) => m[k] as String?;
@@ -45,6 +55,11 @@ extension type Patient(Doc m) {
   String get birthDate => m['birth_date'] as String;
   String get sex => m['sex'] as String;
   String get fullName => '$given $family';
+  String? get origin => _s(m, 'origin');
+  String? get identityStatus => _s(m, 'identity_status');
+
+  /// Registered by a nurse during downtime and not yet reconciled by the desktop.
+  bool get provisional => origin == 'nurse_provisional' && identityStatus != 'reconciled';
   String get sexLetter => sex.isEmpty ? '' : sex[0].toUpperCase();
 }
 
@@ -118,6 +133,10 @@ extension type DowntimeEvent(Doc m) {
   String? get networkClearedAt => _s(m, 'network_cleared_at');
   String? get clearedBy => _s(m, 'cleared_by');
   String? get endedAt => _s(m, 'ended_at');
+
+  /// Mirrored from a transfer file of the desktop (the downtime authority). A phone user cannot change it.
+  bool get fromDesktop => m['source'] == 'desktop';
+  int? get revision => (m['revision'] as num?)?.toInt();
 }
 
 extension type Entry(Doc m) {

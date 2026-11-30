@@ -87,6 +87,16 @@ const Map<String, String> kAuditLabels = {
   'cosign_not_used': 'Second nurse check not used',
   'assignment_changed': 'My patients list changed',
   'draft_discarded': 'Draft discarded',
+  'transfer_pair_request': 'Pairing request saved',
+  'transfer_pair_reply': 'Pairing reply imported',
+  'transfer_pair_trusted': 'Desktop paired (codes matched)',
+  'transfer_pair_cancelled': 'Pairing cancelled (codes differed)',
+  'transfer_peer_removed': 'Paired desktop removed',
+  'transfer_import': 'Transfer file imported',
+  'transfer_export': 'Transfer file saved',
+  'transfer_review': 'Transfer item reviewed',
+  'patient_registered_provisional': 'Provisional patient registered',
+  'bed_assigned': 'Bed assigned',
 };
 
 String auditLabel(String action) => kAuditLabels[action] ?? action;

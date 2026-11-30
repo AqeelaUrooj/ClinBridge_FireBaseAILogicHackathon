@@ -9,7 +9,8 @@ import 'schema.dart';
 /// Encrypted local database (SQLCipher). Every row is a JSON document under its schema field names.
 /// All access is synchronous, so a [tx] block is one real SQLite transaction: all of it is saved, or none of it.
 class Store {
-  static const int schemaVersion = 1;
+  /// 1: first release. 2 (0.3.0): adds the m_transfer_* tables only; no existing row is rewritten.
+  static const int schemaVersion = 2;
   final Database _db;
   int _depth = 0;
   bool _closed = false;
@@ -69,20 +70,25 @@ class Store {
     _db.execute('BEGIN IMMEDIATE');
     try {
       if (v < 1) {
-        for (final t in [...kClinicalTables, ...kMobileTables]) {
-          _db.execute('CREATE TABLE IF NOT EXISTS $t (id TEXT PRIMARY KEY NOT NULL, doc TEXT NOT NULL${t == 'm_photo' ? ', bytes BLOB' : ''})');
-          for (final col in kIndexes[t] ?? const <String>[]) {
-            _db.execute("CREATE INDEX IF NOT EXISTS ix_${t}_$col ON $t (json_extract(doc, '\$.$col'))");
-          }
+        for (final t in [...kClinicalTables, ...kMobileTablesV1]) {
+          _createTable(t);
         }
         _db.execute("CREATE UNIQUE INDEX ux_audit_seq ON audit_log (json_extract(doc, '\$.seq'))");
         _db.execute("CREATE UNIQUE INDEX ux_entry_counter ON entry (json_extract(doc, '\$.device_id'), json_extract(doc, '\$.counter'))");
         // Append-only: the database itself refuses to rewrite history.
         for (final t in ['audit_log', 'm_attestation', 'm_shift_signoff', 'm_resolution', 'm_photo', 'handoff']) {
-          _db.execute("CREATE TRIGGER no_update_$t BEFORE UPDATE ON $t BEGIN SELECT RAISE(ABORT, '$t is append-only'); END");
-          _db.execute("CREATE TRIGGER no_delete_$t BEFORE DELETE ON $t BEGIN SELECT RAISE(ABORT, '$t is append-only'); END");
+          _appendOnly(t);
         }
         _db.execute("CREATE TRIGGER no_delete_entry BEFORE DELETE ON entry BEGIN SELECT RAISE(ABORT, 'entries are never deleted'); END");
+      }
+      if (v < 2) {
+        // Only new tables. Nothing that exists is changed, rewritten or deleted.
+        for (final t in kTransferTables) {
+          _createTable(t);
+        }
+        for (final t in ['m_transfer_log', 'm_transfer_origin', 'm_transfer_change']) {
+          _appendOnly(t);
+        }
       }
       _db.execute('PRAGMA user_version = $schemaVersion');
       _db.execute('COMMIT');
@@ -90,6 +96,18 @@ class Store {
       _db.execute('ROLLBACK');
       rethrow;
     }
+  }
+
+  void _createTable(String t) {
+    _db.execute('CREATE TABLE IF NOT EXISTS $t (id TEXT PRIMARY KEY NOT NULL, doc TEXT NOT NULL${t == 'm_photo' ? ', bytes BLOB' : ''})');
+    for (final col in kIndexes[t] ?? const <String>[]) {
+      _db.execute("CREATE INDEX IF NOT EXISTS ix_${t}_$col ON $t (json_extract(doc, '\$.$col'))");
+    }
+  }
+
+  void _appendOnly(String t) {
+    _db.execute("CREATE TRIGGER IF NOT EXISTS no_update_$t BEFORE UPDATE ON $t BEGIN SELECT RAISE(ABORT, '$t is append-only'); END");
+    _db.execute("CREATE TRIGGER IF NOT EXISTS no_delete_$t BEFORE DELETE ON $t BEGIN SELECT RAISE(ABORT, '$t is append-only'); END");
   }
 
   /// Tests only: raw SQL on the open database.
