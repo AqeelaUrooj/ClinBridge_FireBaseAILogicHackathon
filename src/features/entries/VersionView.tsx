@@ -9,6 +9,7 @@ import { dateTimeLabel, hm } from '../../lib/time';
 import { Icon } from '../../components/ui';
 import { StatusBadge } from './entryView';
 import { entryDiff, entryFields } from './entryDiff';
+import { DeviceRow } from './DeviceRow';
 
 const PANEL = 'min-w-0 bg-surface-container-lowest rounded-xl border border-card-border shadow-sm p-space-md flex flex-col gap-space-sm break-inside-avoid print:shadow-none print:border-black';
 
@@ -33,7 +34,7 @@ function VersionColumn({ item, changed, side, names }: { item: EntryWithChild; c
         <h2 className="font-headline-sm text-headline-sm text-primary flex flex-wrap items-center gap-2"><Link to={`/entries/${entry.id}`} className="font-code-tabular hover:underline">#{entry.id.slice(0, 8)}</Link><StatusBadge entry={entry} /></h2>
         <span className="font-code-tabular text-body-sm text-secondary">Typed {hm(entry.entry_time)} · care {hm(entry.care_time)}</span>
       </div>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-space-sm gap-y-0.5 rounded-lg bg-surface-container-low p-space-sm font-body-sm text-body-sm"><dt className="text-secondary">By</dt><dd className="font-semibold text-primary">{names.get(entry.performer_id) ?? entry.performer_id}</dd><dt className="text-secondary">Laptop · number</dt><dd className="font-code-tabular">{entry.device_id} · #{entry.counter}</dd></dl>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-space-sm gap-y-0.5 rounded-lg bg-surface-container-low p-space-sm font-body-sm text-body-sm"><dt className="text-secondary">By</dt><dd className="font-semibold text-primary">{names.get(entry.performer_id) ?? entry.performer_id}</dd><DeviceRow entry={entry} /></dl>
       {big.length > 0 && (
         <dl className="flex flex-col gap-1.5">
           {big.map((f) => <div key={f.key} className={`rounded-lg p-space-sm border-2 ${old ? 'bg-error-container border-clinical-red-border' : 'bg-surface-container-low border-sync-green'}`}><dt className="font-label-uppercase text-label-uppercase uppercase text-on-surface-variant">{f.label}</dt><dd className={`font-code-tabular text-[24px] leading-tight font-bold [overflow-wrap:anywhere] whitespace-pre-wrap ${old ? 'line-through text-clinical-red' : 'text-primary'} ${f.value.length > 24 ? '!text-[16px]' : ''}`}>{f.value}</dd></div>)}

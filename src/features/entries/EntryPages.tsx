@@ -18,6 +18,7 @@ import { PhotoView } from '../capture/PhotoView';
 import { MedValues } from '../meds/MedsPages';
 import { VersionCompare, VersionLog, diffRows, reasonOf } from './VersionView';
 import { currentRate, medFormFromOrder, orderGroup, type MedEvent } from '../../lib/meds';
+import { DeviceRow } from './DeviceRow';
 
 const EntryCtx = createContext<EntryWithChild | null>(null);
 export const useCurrentEntry = () => {
@@ -143,7 +144,7 @@ export function EntryDetail() {
           {entry.scheduled_time && <><dt className="text-secondary">Due time</dt><dd className="font-code-tabular">{dateTimeLabel(entry.scheduled_time)}</dd></>}
           <dt className="text-secondary">By</dt><dd>{who(entry.performer_id)}</dd>
           {entry.confirmed_by && entry.confirmed_at && <><dt className="text-secondary">Checked and saved by</dt><dd>{who(entry.confirmed_by)}, <span className="font-code-tabular">{dateTimeLabel(entry.confirmed_at)}</span></dd></>}
-          <dt className="text-secondary">Laptop · number</dt><dd className="font-code-tabular">{entry.device_id} · #{entry.counter}</dd>
+          <DeviceRow entry={entry} />
           {changeReason && !pair && <><dt className="text-secondary">{entry.status === 'entered-in-error' ? 'Mistake reason' : 'Fix reason'}</dt><dd>{changeReason}</dd></>}
         </dl>
         {entry.raw_input_kind === 'photo' && (

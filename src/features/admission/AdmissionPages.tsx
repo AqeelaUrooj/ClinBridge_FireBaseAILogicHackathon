@@ -12,6 +12,8 @@ import {
   validateRegistration, type AllergyInput, type DischargeReview, type Identity, type RegistrationInput, type RegistrationResult,
 } from '../../db/repos/admission';
 import { listPatientEntries } from '../../db/repos/entries';
+import { recordOrigin } from '../../db/repos/transfer';
+import { deviceNoun, pairedDeviceText } from '../../lib/deviceOrigin';
 import {
   IDENTITY_LABEL, allergyState, currentEncounter, idLabel, identityStatus, isActiveStay, isLocallyRegistered, isProvisional, locationLabel,
   mayDo, needsReconciliation, originLabel, roleLabel, staysByPatient,
@@ -389,13 +391,15 @@ export function StayPanel({ patientId, context }: { patientId: string; context: 
   const data = useLiveQuery(async () => {
     const p = await db.patient.get(patientId);
     if (!p) return null;
-    const [stays, allergies, staff, entries] = await Promise.all([db.encounter.where('patient_id').equals(patientId).toArray(), db.allergy.where('patient_id').equals(patientId).toArray(), db.practitioner.toArray(), listPatientEntries(db, patientId)]);
+    const [stays, allergies, staff, entries, origin] = await Promise.all([db.encounter.where('patient_id').equals(patientId).toArray(), db.allergy.where('patient_id').equals(patientId).toArray(), db.practitioner.toArray(), listPatientEntries(db, patientId), recordOrigin(db, 'patient', patientId)]);
     const events = entries.filter((x) => x.entry.type === 'note' && x.entry.status === 'confirmed' && isLifecycleNote((x.child as Note | undefined)?.category)).sort((a, b) => a.entry.care_time.localeCompare(b.entry.care_time) || a.entry.counter - b.entry.counter);
-    return { p, e: currentEncounter(stays), allergies: allergies.filter((a) => a.status === 'active'), staff, names: new Map(staff.map((s) => [s.id, `${s.name}, ${roleLabel(s.role)}`])), events };
+    return { p, e: currentEncounter(stays), allergies: allergies.filter((a) => a.status === 'active'), staff, names: new Map(staff.map((s) => [s.id, `${s.name}, ${roleLabel(s.role)}`])), events, origin };
   }, [db, patientId]);
   if (data === undefined) return <p role="status">Loading…</p>;
   if (data === null) return <EmptyState icon="person_off" text="Patient not found." />;
-  const { p, e, allergies, names, events } = data;
+  const { p, e, allergies, names, events, origin } = data;
+  // A patient that came in a transfer file was registered on the paired device, not on this laptop.
+  const from = origin ? pairedDeviceText(origin) : null;
   const actor = { userId: user!.id, deviceId };
   const active = isActiveStay(e);
   const a = allergyState(p, allergies);
@@ -414,9 +418,11 @@ export function StayPanel({ patientId, context }: { patientId: string; context: 
         <Block title="Identity" icon="badge">
           <Facts rows={[
             ['Name', fullName(p)], ['Born', `${dayLabel(p.birth_date)} (${ageOn(p.birth_date, clock.nowIso())} years)`], ['Sex', sexLabel(p.sex)],
-            [idLabel(p), p.mrn], ['Origin', originLabel(p)], ['Reconciliation', IDENTITY_LABEL[identityStatus(p)]],
+            [idLabel(p), p.mrn], ['Origin', originLabel(p, from)],
+            ...(origin ? [['Came from', `Transfer file from ${from}, imported ${dateTimeLabel(origin.importedAt)}`] as [string, string]] : []),
+            ['Reconciliation', IDENTITY_LABEL[identityStatus(p)]],
           ]} />
-          {p.identifier_kind === 'local_temporary' && <p className="font-body-sm text-body-sm text-secondary">The temporary ID was made on this laptop. It is not a hospital MRN. ClinBridge never matches identities by itself and never marks one reconciled when the network returns.</p>}
+          {p.identifier_kind === 'local_temporary' && <p className="font-body-sm text-body-sm text-secondary">{from ? `The temporary ID was made on ${from}, not on this laptop.` : 'The temporary ID was made on this laptop.'} It is not a hospital MRN. ClinBridge never matches identities by itself and never marks one reconciled when the network returns.</p>}
         </Block>
         <Block title="Stay" icon="bed">
           <Facts rows={[
@@ -432,7 +438,9 @@ export function StayPanel({ patientId, context }: { patientId: string; context: 
         <ol className="flex flex-col gap-1">{history.map((l, i) => <li key={i} className="rounded-lg bg-surface-container-low px-space-sm py-1.5 font-body-md text-body-md flex flex-wrap justify-between gap-x-space-sm"><span>{locationLabel(l)}</span><span className="font-code-tabular text-secondary">{dateTimeLabel(l.from)} → {l.to ? dateTimeLabel(l.to) : active && i === history.length - 1 ? 'now' : '—'}</span></li>)}</ol>
       </Block>
       <Block title="Admission history" icon="history" text="Admission, transfer, discharge, identity and allergy records of this patient. Each is an append-only record in the change log.">
-        {events.length === 0 ? <p className="text-secondary">This patient came from the patient list; no admission record was written on this laptop.</p> : (
+        {events.length === 0 ? <p className="text-secondary">{origin
+          ? `This patient was registered on ${from} and came to this laptop in a transfer file. Transfer files do not carry the ${deviceNoun(origin.platform)}'s admission records, so none is shown here.`
+          : 'This patient came from the patient list; no admission record was written on this laptop.'}</p> : (
           <ol className="flex flex-col gap-2">{events.map((x) => { const n = x.child as Note; return (
             <li key={x.entry.id} className="rounded-lg border border-card-border p-space-sm"><p className="flex flex-wrap justify-between gap-x-space-sm"><strong className="text-primary">{isLifecycleNote(n.category) ? LIFECYCLE_NOTE[n.category] : n.category}</strong><span className="font-code-tabular text-body-sm text-secondary">{dateTimeLabel(x.entry.care_time)} · {names.get(x.entry.performer_id) ?? x.entry.performer_id}</span></p><p className="font-body-md text-body-md text-on-surface-variant mt-1">{n.text}</p></li>
           ); })}</ol>

@@ -12,6 +12,7 @@ import { unitName } from './admission';
 import { currentEvent } from '../../lib/phase';
 import { isActiveStay, isLocallyRegistered } from '../../lib/admission';
 import type { Clock } from '../../lib/time';
+import type { RecordOrigin } from '../../lib/deviceOrigin';
 import {
   b64u, derivePairKey, ecdhShared, fromB64u, generateDeviceKeyPair, verificationCode,
 } from '../../lib/transfer/crypto';
@@ -674,6 +675,17 @@ export async function reviewConflict(db: DowntimeDB, clock: Clock, actor: Actor,
 
 export const listTransferLog = async (db: DowntimeDB) => (await db.transfer_log.toArray()).sort((a, b) => b.at.localeCompare(a.at));
 export const listConflicts = async (db: DowntimeDB) => (await db.transfer_conflict.toArray()).sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+/**
+ * Where one imported row came from: the stored provenance (transfer_origin) and the platform of the pairing that wrote
+ * it. Null for a row made on this laptop or seeded. Read only.
+ */
+export async function recordOrigin(db: DowntimeDB, table: string, id: string): Promise<RecordOrigin | null> {
+  const o = await db.transfer_origin.get(`${table}:${id}`);
+  if (!o) return null;
+  const peer = (await db.transfer_peer.toArray()).find((p) => p.device_id === o.source_device_id);
+  return { deviceId: o.source_device_id, label: o.source_label, platform: peer?.platform ?? null, importedAt: o.imported_at, packageId: o.package_id };
+}
 
 /** Source device label of each imported row among `ids` of `table` ("From <device>" notes). */
 export async function originLabels(db: DowntimeDB, table: string, ids: string[]): Promise<Map<string, string>> {

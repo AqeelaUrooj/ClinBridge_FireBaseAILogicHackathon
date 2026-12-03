@@ -129,4 +129,48 @@ void main() {
     expect(h.app.store.get('entry', e.id)!['patient_id'], id);
     expect(h.app.store.count('patient'), 11, reason: 'no new patient was made');
   });
+  /* Fault seen on the phone, 30 Nov 2026: the two-identifier check said "FROM SNAPSHOT 03:00, 14 NOV 2026" for every
+   * patient. It now names the record's real source from the stored provenance. */
+  group('two-identifier check: where the record came from', () {
+    test('a patient of the Practice snapshot keeps the snapshot line', () async {
+      final s = h.app.store;
+      final taken = s.all('snapshot').single['taken_at'] as String;
+      final seeded = s.all('patient').firstWhere((p) => p['origin'] != 'nurse_provisional')['id'] as String;
+      expect(patientSourceLine(s, seeded), startsWith('FROM SNAPSHOT '));
+      expect(patientSourceLine(s, seeded), contains(taken.substring(11, 16)));
+    });
+
+    test('a patient received in a desktop file: the desktop file and its time, not the snapshot', () async {
+      await h.signIn('pr-ellis');
+      h.app.applyImport(h.app.previewImport(desktopFile(seq: 1, records: {'patient': [hanaPatient()], 'encounter': [hanaEncounter()]})));
+      // The file was written at 14:05 UTC = 09:05 on the Practice clock (UTC-05:00).
+      expect(patientSourceLine(h.app.store, 'pt-hana0001'), 'FROM DESKTOP FILE 09:05, 30 NOV 2026');
+    });
+
+    test('a provisional patient registered on this phone: provisional, registered on this phone, with its time', () async {
+      await down();
+      await h.signIn('pr-park');
+      final id = registerProvisional(h.app.ctx(), rowan, unit: h.app.unit);
+      final admit = h.app.store.where('encounter', 'patient_id', id).single['admit_time'] as String;
+      final line = patientSourceLine(h.app.store, id);
+      expect(line, startsWith('PROVISIONAL, REGISTERED ON THIS PHONE ${admit.substring(11, 16)}, '));
+      expect(line, isNot(contains('SNAPSHOT')));
+    });
+
+    test('registered on this phone and then reconciled by a desktop file: both, with the file time', () async {
+      await down();
+      await h.signIn('pr-park');
+      final id = registerProvisional(h.app.ctx(), rowan, unit: h.app.unit);
+      final p = h.app.store.get('patient', id)!;
+      h.app.applyImport(h.app.previewImport(desktopFile(seq: 2, records: {'patient': [{...p, 'identity_status': 'reconciled', 'mrn': 'DK-009001', 'identifier_kind': 'hospital_mrn'}]}, reconciliations: [
+        {'patient_id': id, 'identity_status': 'reconciled', 'mrn': 'DK-009001', 'identifier_kind': 'hospital_mrn', 'reviewed_by': 'pr-ellis', 'reviewed_at': '2026-11-30T15:00:00.000Z'},
+      ])));
+      final line = patientSourceLine(h.app.store, id);
+      expect(line, startsWith('REGISTERED ON THIS PHONE '));
+      expect(line, endsWith(', RECONCILED BY DESKTOP FILE 09:05, 30 NOV 2026'));
+      expect(line, isNot(contains('PROVISIONAL')));
+    });
+
+    test('an unknown patient id gives no line', () => expect(patientSourceLine(h.app.store, 'pt-none'), ''));
+  });
 }

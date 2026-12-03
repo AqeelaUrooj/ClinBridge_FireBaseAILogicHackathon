@@ -9,6 +9,7 @@ import { Badge, ButtonLink, Icon } from '../../components/ui';
 import { PhotoView } from '../capture/PhotoView';
 import { EntryValues } from '../entries/EntryPages';
 import { SourceBadge, StatusBadge, TYPE_ICON, TYPE_LABEL, entrySummary } from '../entries/entryView';
+import { DeviceRow } from '../entries/DeviceRow';
 
 /** The page of this patient where the same kind of record lives. */
 const HOME: Record<EntryType, [label: string, path: string]> = {
@@ -105,7 +106,7 @@ export function HistoryCard({ item, open, onToggle, names, work, base, nurse }: 
             <dt className="text-secondary">Typed in</dt><dd className="font-code-tabular">{dateTimeLabel(entry.entry_time)}{lateBy >= 5 ? ` (${lateBy} min later)` : ''}</dd>
             {entry.confirmed_by && entry.confirmed_at && <><dt className="text-secondary">Confirmed by</dt><dd>{who(entry.confirmed_by)}, <span className="font-code-tabular">{hm(entry.confirmed_at)}</span></dd></>}
             {work && !retired && <><dt className="text-secondary">Recovery check</dt><dd>{work.signed_off_at ? <>Signed off by {who(work.signed_off_by ?? '')}, <span className="font-code-tabular">{hm(work.signed_off_at)}</span></> : 'Not signed off yet'}</dd></>}
-            <dt className="text-secondary">Laptop · number</dt><dd className="font-code-tabular">{entry.device_id} · #{entry.counter}</dd>
+            <DeviceRow entry={entry} />
             {entry.change_reason && <><dt className="text-secondary">{entry.status === 'entered-in-error' ? 'Mistake reason' : 'Fix reason'}</dt><dd>{entry.change_reason}</dd></>}
           </dl>
           <div className="flex flex-wrap gap-space-sm print:hidden">
